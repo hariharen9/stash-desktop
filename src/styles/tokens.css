@@ -1,0 +1,28 @@
+:root {
+  box-sizing: border-box;
+  --bg: #fff3d6;
+  --ink: #161616;
+  --card: #fffdf6;
+  --mut: #5a5a5a;
+  --on: #161616;
+  --ac: #ffd93d;
+  --sh: 4px 4px 0 var(--ink);
+  --mono: "DM Mono", "Cascadia Code", ui-monospace, monospace;
+  --sans: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17171c;
+    --ink: #f3efe3;
+    --card: #24242c;
+    --mut: #a9a9b5;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #17171c;
+  --ink: #f3efe3;
+  --card: #24242c;
+  --mut: #a9a9b5;
+}

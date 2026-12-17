@@ -1,0 +1,966 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
+import {
+  ArrowUpRight,
+  Copy,
+  HelpCircle,
+  LayoutGrid,
+  Pin,
+  Plus,
+  RotateCcw,
+  Search,
+  Settings,
+  Star,
+  SunMoon,
+  Table2,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+import {
+  api,
+  isTauri,
+  openUrl,
+  onPanelShown,
+} from "../lib/api";
+import {
+  cleanTag,
+  detectKindFromText,
+  effectiveKind,
+  extractInlineTags,
+  isUrl,
+  normalizeUrl,
+} from "../lib/detect";
+import { dayLabel, timeAgo } from "../lib/format";
+import {
+  collectSources,
+  collectTags,
+  countForFilter,
+  filterClips,
+  type SortMode,
+} from "../lib/search";
+import {
+  FILTER_LIST,
+  STATUS_LIST,
+  type Clip,
+  type ClipPatch,
+  type ViewFilter,
+} from "../lib/types";
+import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { ClipPreview } from "./ClipPreview";
+import { DetailSheet } from "./DetailSheet";
+import { HelpSheet } from "./HelpSheet";
+import { QuickPanel } from "./QuickPanel";
+import { SettingsSheet } from "./SettingsSheet";
+import { SnippetsView } from "./SnippetsView";
+import { EmptyState, Kbd, KindBadge, Sheet, TagPill, Toast } from "./ui";
+
+type SpecialView = "snippets" | null;
+
+interface ConfirmState {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
+
+function groupClips(
+  clips: Clip[],
+  sort: SortMode,
+): Array<{ label: string; items: Clip[] }> {
+  const map = new Map<string, Clip[]>();
+  for (const clip of clips) {
+    const key = clip.pinned
+      ? "★ Pinned"
+      : sort === "az"
+        ? "A to Z"
+        : dayLabel(clip.lastUsedAt);
+    const list = map.get(key);
+    if (list) list.push(clip);
+    else map.set(key, [clip]);
+  }
+  return [...map.entries()].map(([label, items]) => ({ label, items }));
+}
+
+function ClipCard({
+  clip,
+  query,
+  onOpen,
+  onCopy,
+  onPin,
+  onSave,
+  onTrash,
+  onOpenUrl,
+  onTagClick,
+  onSourceClick,
+  onToggleCheckbox,
+}: {
+  clip: Clip;
+  query: string;
+  onOpen: () => void;
+  onCopy: () => void;
+  onPin: () => void;
+  onSave: () => void;
+  onTrash: () => void;
+  onOpenUrl: () => void;
+  onTagClick: (tag: string) => void;
+  onSourceClick: (source: string) => void;
+  onToggleCheckbox: (lineIndex: number) => void;
+}) {
+  const kind = effectiveKind(clip);
+  const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
+  return (
+    <article
+      className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}`}
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen();
+      }}
+    >
+      <div className="clip-card-top">
+        <KindBadge clip={clip} />
+        {statusInfo && (
+          <span className="status-pill" style={{ background: statusInfo.color }}>
+            {statusInfo.label}
+          </span>
+        )}
+        {clip.saved && (
+          <span className="pill subtle" title="Saved in library">
+            ★ saved
+          </span>
+        )}
+        <span className="sp" />
+        <span className="mut small">{timeAgo(clip.lastUsedAt)}</span>
+        {clip.useCount > 1 && (
+          <span className="use-pill" title={`Copied ${clip.useCount} times`}>
+            ×{clip.useCount}
+          </span>
+        )}
+      </div>
+
+      <div className="clip-card-content">
+        <ClipPreview
+          clip={clip}
+          query={query}
+          compact
+          onToggleCheckbox={onToggleCheckbox}
+        />
+      </div>
+
+      {clip.note && (
+        <div className="card-note">
+          <span className="note-mark">✎</span> {clip.note}
+        </div>
+      )}
+
+      <div className="clip-card-meta">
+        {clip.sourceApp && (
+          <button
+            type="button"
+            className="meta-chip clickable"
+            title={clip.sourceWindow ?? undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSourceClick(clip.sourceApp!);
+            }}
+          >
+            ◉ {clip.sourceApp}
+          </button>
+        )}
+        {clip.tags.slice(0, 5).map((t) => (
+          <TagPill key={t} tag={t} onClick={() => onTagClick(t)} />
+        ))}
+        {clip.tags.length > 5 && <span className="mut small">+{clip.tags.length - 5}</span>}
+      </div>
+
+      <div className="clip-card-actions">
+        {clip.trashedAt ? (
+          <>
+            <button
+              type="button"
+              className="btn tiny pri"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTrash();
+              }}
+            >
+              <RotateCcw size={13} /> Restore
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn tiny pri"
+              title="Copy to clipboard"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopy();
+              }}
+            >
+              <Copy size={13} /> Copy
+            </button>
+            {kind === "link" && (
+              <button
+                type="button"
+                className="btn tiny"
+                title="Open link"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenUrl();
+                }}
+              >
+                <ArrowUpRight size={13} /> Open
+              </button>
+            )}
+            <span className="sp" />
+            <button
+              type="button"
+              className={`icon-btn${clip.pinned ? " on" : ""}`}
+              title={clip.pinned ? "Unpin" : "Pin"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPin();
+              }}
+            >
+              <Pin size={14} />
+            </button>
+            <button
+              type="button"
+              className={`icon-btn${clip.saved ? " on" : ""}`}
+              title={clip.saved ? "Remove from Saved" : "Save"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSave();
+              }}
+            >
+              <Star size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn danger"
+              title="Move to trash"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTrash();
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function LibraryApp() {
+  const { clips, snippets, loading } = useStashData();
+  const { settings, update: updateSettings } = useStashSettings();
+  const { toast, showToast, dismissToast } = useToast();
+
+  const [filter, setFilter] = useState<ViewFilter>("all");
+  const [specialView, setSpecialView] = useState<SpecialView>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const [source, setSource] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortMode>("recent");
+  const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [captureValue, setCaptureValue] = useState("");
+  const [panelPreview, setPanelPreview] = useState(false);
+
+  const filteredClips = useMemo(
+    () => filterClips(clips, { filter, tag, source, query, sort }),
+    [clips, filter, tag, source, query, sort],
+  );
+
+  const groups = useMemo(
+    () => groupClips(filteredClips, sort),
+    [filteredClips, sort],
+  );
+
+  const tagCounts = useMemo(() => collectTags(clips), [clips]);
+  const sourceCounts = useMemo(() => collectSources(clips), [clips]);
+  const detailClip = useMemo(
+    () => (detailId ? clips.find((c) => c.id === detailId) ?? null : null),
+    [clips, detailId],
+  );
+
+  useEffect(() => {
+    if (!isTauri()) {
+      const onPanel = () => setPanelPreview(true);
+      const onMain = () => setPanelPreview(false);
+      window.addEventListener("stash-open-panel", onPanel);
+      window.addEventListener("stash-show-main", onMain);
+      return () => {
+        window.removeEventListener("stash-open-panel", onPanel);
+        window.removeEventListener("stash-show-main", onMain);
+      };
+    }
+    const off = onPanelShown(() => setPanelPreview(false));
+    return off;
+  }, []);
+
+  useEffect(() => {
+    if (detailId && !detailClip) setDetailId(null);
+  }, [detailId, detailClip]);
+
+  const updateClip = useCallback(
+    async (id: string, patch: ClipPatch, msg?: string) => {
+      try {
+        await api.updateClip(id, patch);
+        if (msg) showToast(msg);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Update failed");
+      }
+    },
+    [showToast],
+  );
+
+  const copyClip = useCallback(
+    async (clip: Clip) => {
+      try {
+        await api.pasteClip(clip.id, false, false);
+        showToast("Copied to clipboard ⧉");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Copy failed");
+      }
+    },
+    [showToast],
+  );
+
+  const trashClip = useCallback(
+    async (clip: Clip) => {
+      const id = clip.id;
+      try {
+        await api.trashClip(id);
+        showToast("Moved to trash", "Undo", () => {
+          void api.restoreClip(id);
+        });
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Trash failed");
+      }
+    },
+    [showToast],
+  );
+
+  const restoreClip = useCallback(
+    async (clip: Clip) => {
+      try {
+        await api.restoreClip(clip.id);
+        showToast("Restored ✓");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Restore failed");
+      }
+    },
+    [showToast],
+  );
+
+  const purgeClip = useCallback(
+    (clip: Clip) => {
+      setConfirmState({
+        title: "Delete forever?",
+        message: "This clip will be permanently deleted and cannot be undone.",
+        confirmLabel: "Delete forever",
+        onConfirm: () => {
+          void api
+            .purgeClip(clip.id)
+            .then(() => {
+              setDetailId(null);
+              showToast("Deleted forever");
+            })
+            .catch(() => showToast("Couldn't delete clip"));
+        },
+      });
+    },
+    [showToast],
+  );
+
+  const toggleCheckbox = useCallback(
+    (clip: Clip, lineIndex: number) => {
+      const lines = clip.text.split("\n");
+      if (!lines[lineIndex]) return;
+      lines[lineIndex] = lines[lineIndex].replace(/^- \[( |x|X)\]/, (_, c: string) =>
+        c === " " ? "- [x]" : "- [ ]",
+      );
+      void updateClip(clip.id, { text: lines.join("\n") });
+    },
+    [updateClip],
+  );
+
+  const handleCapture = async (ev: FormEvent) => {
+    ev.preventDefault();
+    const { cleanText, tags } = extractInlineTags(captureValue);
+    if (!cleanText && tags.length === 0) return;
+    try {
+      await api.createClip({
+        text: cleanText,
+        tags,
+        kind: detectKindFromText(cleanText),
+        saved: true,
+      });
+      setCaptureValue("");
+      showToast("Saved to library ✓");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't save");
+    }
+  };
+
+  const openQuickPanel = () => {
+    void api.showPanel();
+  };
+
+  const selectFilter = (f: ViewFilter) => {
+    setSpecialView(null);
+    setFilter(f);
+    setTag(null);
+    setSource(null);
+  };
+
+  const selectTag = (t: string) => {
+    setSpecialView(null);
+    setFilter("all");
+    setSource(null);
+    setTag((cur) => (cur === t ? null : t));
+  };
+
+  const selectSource = (s: string) => {
+    setSpecialView(null);
+    setFilter("all");
+    setTag(null);
+    setSource((cur) => (cur === s ? null : s));
+  };
+
+  const clearHistory = () => {
+    setConfirmState({
+      title: "Clear unsaved history?",
+      message:
+        "This removes every clip that isn't Saved or Pinned. Saved items stay untouched.",
+      confirmLabel: "Clear history",
+      onConfirm: () => {
+        void api
+          .clearHistory()
+          .then(() => showToast("History cleared"))
+          .catch(() => showToast("Couldn't clear history"));
+      },
+    });
+  };
+
+  const emptyTrash = () => {
+    const count = clips.filter((c) => c.trashedAt).length;
+    setConfirmState({
+      title: "Empty trash?",
+      message: `Permanently delete ${count} trashed clip${count === 1 ? "" : "s"}? This cannot be undone.`,
+      confirmLabel: "Empty trash",
+      onConfirm: () => {
+        void api
+          .emptyTrash()
+          .then(() => showToast("Trash emptied"))
+          .catch(() => showToast("Couldn't empty trash"));
+      },
+    });
+  };
+
+  const cycleTheme = () => {
+    const order = ["light", "dark", "auto"] as const;
+    const next = order[(order.indexOf(settings.theme) + 1) % order.length];
+    void updateSettings({ theme: next });
+    showToast(`Theme: ${next}`);
+  };
+
+  const activeFilterLabel =
+    FILTER_LIST.find((f) => f.id === filter)?.label ?? "All clips";
+
+  return (
+    <div className="lib-shell">
+      <aside className="sidebar">
+        <div className="side-brand">
+          <span className="logo">Stash</span>
+          <span className="side-badge">DESKTOP</span>
+        </div>
+        <p className="side-tag">save it, find it.</p>
+
+        <button type="button" className="btn pri side-quick" onClick={openQuickPanel}>
+          <Zap size={16} /> Quick Panel
+          <span className="sp" />
+          <Kbd>⌘⇧Space</Kbd>
+        </button>
+
+        <nav className="side-nav">
+          {FILTER_LIST.map((f) => {
+            const count = countForFilter(clips, f.id);
+            const active = specialView === null && filter === f.id && !tag && !source;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                className={`side-item${active ? " active" : ""}`}
+                onClick={() => selectFilter(f.id)}
+              >
+                <span>
+                  {f.emoji ? `${f.emoji} ` : ""}
+                  {f.label}
+                </span>
+                <span className="side-count">{count}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`side-item${specialView === "snippets" ? " active" : ""}`}
+            onClick={() => setSpecialView("snippets")}
+          >
+            <span>✦ Snippets</span>
+            <span className="side-count">{snippets.length}</span>
+          </button>
+        </nav>
+
+        {tagCounts.length > 0 && (
+          <div className="side-sec">
+            <div className="side-sec-head">
+              <span>Tags</span>
+              <span className="mut small">{tagCounts.length}</span>
+            </div>
+            <div className="side-tags">
+              {tagCounts.slice(0, 14).map(({ tag: t, count }) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`side-tag${tag === t ? " on" : ""}`}
+                  onClick={() => selectTag(t)}
+                >
+                  <TagPill tag={t} active={tag === t} />
+                  <span className="side-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {sourceCounts.length > 0 && (
+          <div className="side-sec">
+            <div className="side-sec-head">
+              <span>Sources</span>
+              <span className="mut small">{sourceCounts.length}</span>
+            </div>
+            <div className="side-tags">
+              {sourceCounts.slice(0, 10).map(({ source: s, count }) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={`side-source${source === s ? " on" : ""}`}
+                  onClick={() => selectSource(s)}
+                >
+                  <span className="truncate">◉ {s}</span>
+                  <span className="side-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="side-foot">
+          <button type="button" className="btn tiny" onClick={() => setSettingsOpen(true)}>
+            <Settings size={14} /> Settings
+          </button>
+          <button type="button" className="btn tiny" onClick={() => setHelpOpen(true)}>
+            <HelpCircle size={14} /> Shortcuts
+          </button>
+        </div>
+      </aside>
+
+      <div className="lib-main">
+        <header className="lib-head">
+          <div className="search-box">
+            <Search size={17} className="search-ic" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search clips, notes, tags, apps…"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            {query && (
+              <button
+                type="button"
+                className="icon-btn tiny"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <select
+            className="mini-select sort-select"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortMode)}
+            title="Sort clips"
+          >
+            <option value="recent">Recent</option>
+            <option value="oldest">Oldest</option>
+            <option value="used">Most used</option>
+            <option value="az">A → Z</option>
+          </select>
+
+          <div className="segmented">
+            <button
+              type="button"
+              className={layout === "cards" ? "on" : ""}
+              onClick={() => setLayout("cards")}
+              title="Card view"
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              className={layout === "table" ? "on" : ""}
+              onClick={() => setLayout("table")}
+              title="Table view"
+            >
+              <Table2 size={15} />
+            </button>
+          </div>
+
+          <button type="button" className="btn pri" onClick={openQuickPanel}>
+            <Zap size={15} /> Quick Panel
+          </button>
+          <button type="button" className="icon-btn" onClick={cycleTheme} title="Cycle theme">
+            <SunMoon size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+          >
+            <Settings size={16} />
+          </button>
+        </header>
+
+        <main className="lib-content">
+          {specialView === "snippets" ? (
+            <SnippetsView snippets={snippets} onToast={showToast} />
+          ) : (
+            <>
+              {filter !== "trash" && filter !== "archived" && (
+                <form className="capture-bar card" onSubmit={(e) => void handleCapture(e)}>
+                  <Plus size={18} className="mut" />
+                  <input
+                    value={captureValue}
+                    onChange={(e) => setCaptureValue(e.target.value)}
+                    placeholder="Save a note, link, color, or #tagged thought straight to your library…"
+                  />
+                  <button
+                    type="submit"
+                    className="btn pri"
+                    disabled={!captureValue.trim()}
+                  >
+                    Save
+                  </button>
+                </form>
+              )}
+
+              <div className="list-head">
+                <div className="row gap-8 wrap">
+                  <h1 className="list-title">
+                    {tag
+                      ? `#${tag}`
+                      : source
+                        ? `◉ ${source}`
+                        : query
+                          ? `Search: “${query}”`
+                          : activeFilterLabel}
+                  </h1>
+                  <span className="count-badge">{filteredClips.length}</span>
+                  {tag && (
+                    <button type="button" className="chip on" onClick={() => setTag(null)}>
+                      #{tag} <X size={12} />
+                    </button>
+                  )}
+                  {source && (
+                    <button type="button" className="chip on" onClick={() => setSource(null)}>
+                      ◉ {source} <X size={12} />
+                    </button>
+                  )}
+                  {query && (
+                    <button type="button" className="chip on" onClick={() => setQuery("")}>
+                      “{query}” <X size={12} />
+                    </button>
+                  )}
+                </div>
+                {filter === "trash" && filteredClips.length > 0 && (
+                  <button type="button" className="btn tiny danger" onClick={emptyTrash}>
+                    <Trash2 size={13} /> Empty trash
+                  </button>
+                )}
+              </div>
+
+              {loading ? (
+                <div className="clip-list">
+                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "60%" }} /></div>
+                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "72%" }} /></div>
+                </div>
+              ) : filteredClips.length === 0 ? (
+                <EmptyState
+                  title={
+                    query
+                      ? "No clips match that search"
+                      : filter === "trash"
+                        ? "Trash is empty"
+                        : "Nothing here yet"
+                  }
+                  body={
+                    query
+                      ? "Try another word, or clear the search and filters."
+                      : "Copy anything from any app — Stash Desktop captures it automatically. Or save a thought above."
+                  }
+                  action={
+                    !query && filter === "all" ? (
+                      <button type="button" className="btn pri" onClick={openQuickPanel}>
+                        <Zap size={15} /> Open Quick Panel
+                      </button>
+                    ) : undefined
+                  }
+                />
+              ) : layout === "table" ? (
+                <div className="table-wrap card">
+                  <table className="cmp-table">
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Clip</th>
+                        <th>Source</th>
+                        <th>Tags</th>
+                        <th>Used</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredClips.map((clip) => (
+                        <tr key={clip.id} onClick={() => setDetailId(clip.id)}>
+                          <td>
+                            <KindBadge clip={clip} />
+                          </td>
+                          <td className="table-clip">
+                            <ClipPreview clip={clip} query={query} compact />
+                          </td>
+                          <td className="mut small">
+                            {clip.sourceApp ?? "—"}
+                            {clip.sourceWindow ? (
+                              <div className="truncate small">{clip.sourceWindow}</div>
+                            ) : null}
+                          </td>
+                          <td>
+                            <div className="row gap-4 wrap">
+                              {clip.tags.map((t) => (
+                                <TagPill key={t} tag={t} />
+                              ))}
+                            </div>
+                          </td>
+                          <td className="mono small">
+                            ×{clip.useCount}
+                            <div className="mut small">{timeAgo(clip.lastUsedAt)}</div>
+                          </td>
+                          <td>
+                            <div className="row gap-4">
+                              <button
+                                type="button"
+                                className="icon-btn tiny"
+                                title="Copy"
+                                onClick={(e: MouseEvent) => {
+                                  e.stopPropagation();
+                                  void copyClip(clip);
+                                }}
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`icon-btn tiny${clip.saved ? " on" : ""}`}
+                                title="Save"
+                                onClick={(e: MouseEvent) => {
+                                  e.stopPropagation();
+                                  void updateClip(
+                                    clip.id,
+                                    { saved: !clip.saved },
+                                    clip.saved ? "Removed from Saved" : "Saved ★",
+                                  );
+                                }}
+                              >
+                                <Star size={13} />
+                              </button>
+                              {clip.trashedAt ? (
+                                <button
+                                  type="button"
+                                  className="icon-btn tiny"
+                                  title="Restore"
+                                  onClick={(e: MouseEvent) => {
+                                    e.stopPropagation();
+                                    void restoreClip(clip);
+                                  }}
+                                >
+                                  <RotateCcw size={13} />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="icon-btn tiny danger"
+                                  title="Trash"
+                                  onClick={(e: MouseEvent) => {
+                                    e.stopPropagation();
+                                    void trashClip(clip);
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="timeline">
+                  {groups.map((group) => (
+                    <section key={group.label} className="day-group">
+                      <div className="day-head">
+                        <h2>{group.label}</h2>
+                        <span className="mut small">{group.items.length}</span>
+                      </div>
+                      <div className="clip-list">
+                        {group.items.map((clip) => (
+                          <ClipCard
+                            key={clip.id}
+                            clip={clip}
+                            query={query}
+                            onOpen={() => setDetailId(clip.id)}
+                            onCopy={() => void copyClip(clip)}
+                            onPin={() =>
+                              void updateClip(
+                                clip.id,
+                                { pinned: !clip.pinned },
+                                clip.pinned ? "Unpinned" : "Pinned 📌",
+                              )
+                            }
+                            onSave={() =>
+                              void updateClip(
+                                clip.id,
+                                { saved: !clip.saved },
+                                clip.saved ? "Removed from Saved" : "Saved ★",
+                              )
+                            }
+                            onTrash={() =>
+                              clip.trashedAt ? void restoreClip(clip) : void trashClip(clip)
+                            }
+                            onOpenUrl={() => {
+                              if (isUrl(clip.text.trim())) {
+                                void openUrl(normalizeUrl(clip.text.trim()));
+                              }
+                            }}
+                            onTagClick={selectTag}
+                            onSourceClick={selectSource}
+                            onToggleCheckbox={(idx) => toggleCheckbox(clip, idx)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {detailClip && (
+        <DetailSheet
+          clip={detailClip}
+          onClose={() => setDetailId(null)}
+          onUpdate={updateClip}
+          onTrash={(c) => void trashClip(c)}
+          onRestore={(c) => void restoreClip(c)}
+          onPurge={purgeClip}
+          onToast={showToast}
+        />
+      )}
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        update={updateSettings}
+        clips={clips}
+        onClearHistory={clearHistory}
+        onEmptyTrash={emptyTrash}
+        onToast={showToast}
+      />
+
+      <HelpSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <Sheet
+        open={confirmState !== null}
+        onClose={() => setConfirmState(null)}
+        title={confirmState?.title ?? ""}
+      >
+        {confirmState && (
+          <div className="form-grid">
+            <p className="mut" style={{ margin: 0 }}>
+              {confirmState.message}
+            </p>
+            <div className="row gap-8">
+              <span className="sp" />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setConfirmState(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  const fn = confirmState.onConfirm;
+                  setConfirmState(null);
+                  fn();
+                }}
+              >
+                {confirmState.confirmLabel}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {panelPreview && !isTauri() && (
+        <div
+          className="panel-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPanelPreview(false);
+          }}
+        >
+          <div className="panel-overlay-inner">
+            <QuickPanel embedded onClose={() => setPanelPreview(false)} />
+          </div>
+        </div>
+      )}
+
+      <Toast toast={toast} onDismiss={dismissToast} />
+    </div>
+  );
+}
