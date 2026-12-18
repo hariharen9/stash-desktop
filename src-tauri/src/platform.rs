@@ -219,6 +219,24 @@ pub fn compute_auto_tags(
     tags
 }
 
+/// Best-effort screen-lock detection. Windows locks show LockApp/LogonUI as the
+/// foreground process; other platforms rely on hidden-window detection in the UI.
+pub fn is_screen_locked() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let (app, _) = foreground_info();
+        if let Some(name) = app {
+            let l = name.to_lowercase();
+            return l.contains("lockapp") || l.contains("logonui");
+        }
+        false
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
 // ---------------- Windows platform helpers ----------------
 
 #[cfg(target_os = "windows")]

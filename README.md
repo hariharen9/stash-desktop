@@ -63,6 +63,14 @@ Built-in chainable transforms with content-aware suggestions:
 - Links: URL encode/decode, strip tracking params (`utm_*`, `fbclid`, …), Markdown link, extract URLs, extract emails
 - Color: Color → RGB, Color → HEX
 
+### Encrypted Vault (optional, privacy-first)
+- **Passphrase-protected private vault** opened from the subtle **Privacy → Encrypted Vault** sidebar entry or the lock icon in the Quick Panel.
+- **Zero-knowledge crypto in native Rust**: Argon2id-derived KEK (64 MB / 3 iterations), random 256-bit DEK wrapped with AES-256-GCM, encrypted verifier; passphrase never stored.
+- **Auto-lock**: 5 minutes idle, when the main window is hidden/minimized, when the vault panel loses focus, and on Windows screen lock; manual Lock button too.
+- **Full vault view**: create/unlock/lock, add private text/links/colors/code/tables, search, tags, pin, edit, copy/paste (plain or rich), trash with restore/delete forever/empty trash, 30-day trash auto-purge, change passphrase, destroy vault.
+- **Move to Vault** from any clip’s detail sheet or the Quick Panel — the clip is encrypted into the vault and removed from clipboard history, search, OCR, exports, and workspace views.
+- Vault items live in a separate encrypted table and are **never indexed for search/OCR, never exported, and never synced**. Images are stored inside the encrypted payload.
+
 ### Privacy & storage
 - **100% local-first**: SQLite database + content-addressed PNG blob store in the OS app-data directory. No account, no cloud, no telemetry.
 - Password-manager-aware and sensitive-content-aware by default.
@@ -106,6 +114,7 @@ stash-desktop/
       ├─ watcher.rs             # Clipboard polling thread (rich formats/files/images), dedupe, OCR/enrich triggers
       ├─ metadata.rs            # Link enrichment fetchers + OG/HTML parser
       ├─ ocr.rs                 # Optional Tesseract OCR runner
+      ├─ vault.rs               # Argon2id + AES-256-GCM vault crypto, vault DB, auto-lock
       ├─ db.rs                  # SQLite schema/migrations, FTS5, CRUD, import, workspaces, settings
       ├─ platform.rs            # Kind/sensitive detection, auto-tag rules, foreground app, auto-paste
       ├─ models.rs              # Serializable models
@@ -192,11 +201,11 @@ In the library, click any card for the detail sheet; checkboxes inside notes are
 - Native clipboard watcher (text, rich HTML/RTF, images, files/folders, tables, colors), dedupe, source app/window on Windows/macOS/Linux, sensitive detection + auto-clear/expiry, ignore apps, retention, enforced max-history cap, size/edge-case guards
 - Native Rust link enrichment (YouTube, GitHub, X, npm, PyPI, HN, Stack Overflow, Spotify, Vimeo, Wikipedia, Reddit, images, PDFs, OG/Twitter fallback)
 - Auto-tag rules (domain/keyword), workspaces, snooze/resurface, smart search, optional Tesseract OCR, smart paste by target app, Snip & Stash region screenshots
+- Encrypted Vault (Argon2id + AES-256-GCM, auto-lock, move-to-vault, vault trash + 30-day purge, change passphrase/destroy)
 - Import/export (Stash JSON, bookmarks HTML, Pocket/Raindrop CSV, Markdown; JSON/HTML/CSV/Markdown export)
 - SQLite + FTS5, snippets, settings, paste stack, transforms, rich previews, tags, notes, statuses, trash/undo, table view, browser mock mode, unit tests
 
 **Next**
-- Encrypted Vault (Argon2id + AES-GCM-256, auto-lock)
 - Local semantic/image embeddings search (beyond OCR + synonym search)
 - Bundled cross-platform OCR engine (out-of-box OCR without Tesseract CLI)
 - CLI, browser extension, optional E2EE sync / LAN pairing

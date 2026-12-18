@@ -174,6 +174,29 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             updated_at INTEGER NOT NULL,
             is_seed INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS vault (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            kdf TEXT NOT NULL,
+            kdf_salt TEXT NOT NULL,
+            kdf_params TEXT NOT NULL,
+            wrapped_dek TEXT NOT NULL,
+            wrapped_dek_iv TEXT NOT NULL,
+            verifier_ciphertext TEXT NOT NULL,
+            verifier_iv TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS vault_items (
+            id TEXT PRIMARY KEY,
+            ciphertext TEXT NOT NULL,
+            iv TEXT NOT NULL,
+            pinned INTEGER NOT NULL DEFAULT 0,
+            trashed_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_vault_items_created ON vault_items(created_at);
+        CREATE INDEX IF NOT EXISTS idx_vault_items_trashed ON vault_items(trashed_at);
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL

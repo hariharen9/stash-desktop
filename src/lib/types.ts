@@ -103,6 +103,50 @@ export interface TargetApp {
   window?: string;
 }
 
+export interface VaultStatus {
+  exists: boolean;
+  unlocked: boolean;
+  itemCount: number;
+  trashCount: number;
+}
+
+export interface VaultItem {
+  id: string;
+  kind: ClipKind;
+  text: string;
+  title?: string;
+  description?: string;
+  siteName?: string;
+  thumbnailUrl?: string;
+  faviconUrl?: string;
+  html?: string;
+  rtf?: string;
+  files?: string[];
+  thumbData?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  ocrText?: string;
+  tags: string[];
+  note?: string;
+  status?: string;
+  sensitive: boolean;
+  sourceApp?: string;
+  sourceWindow?: string;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+  trashedAt?: number;
+}
+
+export interface VaultItemPatch {
+  title?: string;
+  text?: string;
+  tags?: string[];
+  note?: string;
+  status?: string;
+  sensitive?: boolean;
+}
+
 export interface Settings {
   theme: "light" | "dark" | "auto";
   accent: string;

@@ -5,6 +5,7 @@ import {
   Clipboard,
   Clock,
   Copy,
+  Lock,
   Pin,
   RefreshCw,
   RotateCcw,
@@ -35,6 +36,7 @@ export function DetailSheet({
   onTrash,
   onRestore,
   onPurge,
+  onMoveToVault,
   onToast,
 }: {
   clip: Clip;
@@ -44,6 +46,7 @@ export function DetailSheet({
   onTrash: (clip: Clip) => void;
   onRestore: (clip: Clip) => void;
   onPurge: (clip: Clip) => void;
+  onMoveToVault: (clip: Clip) => Promise<void>;
   onToast: (msg: string) => void;
 }) {
   const [title, setTitle] = useState(clip.title ?? "");
@@ -542,6 +545,14 @@ export function DetailSheet({
                   disabled={!dirty}
                 >
                   Save changes
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  title="Encrypt and move this clip into the Vault"
+                  onClick={() => void onMoveToVault(clip)}
+                >
+                  <Lock size={15} /> Move to Vault
                 </button>
                 <button
                   type="button"

@@ -90,6 +90,9 @@ export function HelpSheet({
             <li>Keep any clip with ★ Save — clearing unsaved history never touches it.</li>
             <li>Organize with tags, annotations, statuses, workspaces, snooze/resurface, and transforms.</li>
             <li>Auto-tag rules (domain / keyword), import/export, and Snippets with placeholders.</li>
+            <li>
+              <strong>Encrypted Vault</strong> (sidebar or lock button in Quick Panel): passphrase-protected, AES-256-GCM encrypted, auto-locks after 5 min idle / hidden / screen lock. Move any clip to Vault from its detail sheet or the panel.
+            </li>
           </ul>
         </section>
       </div>

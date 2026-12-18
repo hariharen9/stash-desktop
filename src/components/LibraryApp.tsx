@@ -12,6 +12,7 @@ import {
   Copy,
   HelpCircle,
   LayoutGrid,
+  Lock,
   Pin,
   Plus,
   RotateCcw,
@@ -30,6 +31,7 @@ import {
   isTauri,
   openUrl,
   onClipboardSkipped,
+  onOpenVault,
   onPanelShown,
   onSnipSaved,
 } from "../lib/api";
@@ -58,6 +60,7 @@ import {
   type Workspace,
 } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { useVault } from "../hooks/useVault";
 import { ClipPreview } from "./ClipPreview";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
@@ -65,9 +68,10 @@ import { ImportExportSheet } from "./ImportExportSheet";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
 import { SnippetsView } from "./SnippetsView";
+import { VaultView } from "./VaultView";
 import { EmptyState, Kbd, KindBadge, Sheet, TagPill, Toast } from "./ui";
 
-type SpecialView = "snippets" | null;
+type SpecialView = "snippets" | "vault" | null;
 
 interface ConfirmState {
   title: string;
@@ -292,6 +296,7 @@ export function LibraryApp() {
   const { clips, snippets, workspaces, loading } = useStashData();
   const { settings, update: updateSettings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
+  const vault = useVault();
 
   const [filter, setFilter] = useState<ViewFilter>("all");
   const [specialView, setSpecialView] = useState<SpecialView>(null);
@@ -363,9 +368,14 @@ export function LibraryApp() {
     const offSnip = onSnipSaved(() =>
       showToast("Snip saved to clipboard & library ✓"),
     );
+    const offVault = onOpenVault(() => {
+      setSpecialView("vault");
+      setDetailId(null);
+    });
     return () => {
       off();
       offSnip();
+      offVault();
     };
   }, [showToast]);
 
@@ -731,6 +741,33 @@ export function LibraryApp() {
           </div>
         </div>
 
+        <div className="side-sec">
+          <div className="side-sec-head">
+            <span>Privacy</span>
+          </div>
+          <button
+            type="button"
+            className={`side-vault${specialView === "vault" ? " active" : ""}`}
+            onClick={() => {
+              setSpecialView("vault");
+              setDetailId(null);
+            }}
+            title="Encrypted Vault"
+          >
+            <span className="row gap-6">
+              <Lock size={14} />
+              <span>Encrypted Vault</span>
+            </span>
+            <span className="side-count">
+              {!vault.status.exists
+                ? "Set up"
+                : vault.status.unlocked
+                  ? `${vault.status.itemCount} items`
+                  : "Locked"}
+            </span>
+          </button>
+        </div>
+
         <div className="side-foot">
           <button type="button" className="btn tiny" onClick={() => setSettingsOpen(true)}>
             <Settings size={14} /> Settings
@@ -750,57 +787,66 @@ export function LibraryApp() {
 
       <div className="lib-main">
         <header className="lib-head">
-          <div className="search-box">
-            <Search size={17} className="search-ic" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search clips, text, tags, apps…"
-              spellCheck={false}
-              autoComplete="off"
-            />
-            {query && (
-              <button
-                type="button"
-                className="icon-btn tiny"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
+          {specialView !== "vault" ? (
+            <>
+              <div className="search-box">
+                <Search size={17} className="search-ic" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search clips, text, tags, apps…"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="icon-btn tiny"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              <select
+                className="mini-select sort-select"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortMode)}
+                title="Sort clips"
               >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+                <option value="recent">Recent</option>
+                <option value="oldest">Oldest</option>
+                <option value="used">Most used</option>
+                <option value="az">A → Z</option>
+              </select>
 
-          <select
-            className="mini-select sort-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortMode)}
-            title="Sort clips"
-          >
-            <option value="recent">Recent</option>
-            <option value="oldest">Oldest</option>
-            <option value="used">Most used</option>
-            <option value="az">A → Z</option>
-          </select>
-
-          <div className="segmented">
-            <button
-              type="button"
-              className={layout === "cards" ? "on" : ""}
-              onClick={() => setLayout("cards")}
-              title="Card view"
-            >
-              <LayoutGrid size={15} />
-            </button>
-            <button
-              type="button"
-              className={layout === "table" ? "on" : ""}
-              onClick={() => setLayout("table")}
-              title="Table view"
-            >
-              <Table2 size={15} />
-            </button>
-          </div>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={layout === "cards" ? "on" : ""}
+                  onClick={() => setLayout("cards")}
+                  title="Card view"
+                >
+                  <LayoutGrid size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={layout === "table" ? "on" : ""}
+                  onClick={() => setLayout("table")}
+                  title="Table view"
+                >
+                  <Table2 size={15} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="vault-head-hint">
+              <Lock size={14} /> Vault is encrypted and isolated from clip search
+            </div>
+          )}
+          <span className="sp" />
 
           <button type="button" className="btn pri" onClick={openQuickPanel}>
             <Zap size={15} /> Quick Panel
@@ -841,6 +887,8 @@ export function LibraryApp() {
         <main className="lib-content">
           {specialView === "snippets" ? (
             <SnippetsView snippets={snippets} onToast={showToast} />
+          ) : specialView === "vault" ? (
+            <VaultView vault={vault} onToast={showToast} />
           ) : (
             <>
               {filter !== "trash" && filter !== "archived" && (
@@ -1100,6 +1148,19 @@ export function LibraryApp() {
           onTrash={(c) => void trashClip(c)}
           onRestore={(c) => void restoreClip(c)}
           onPurge={purgeClip}
+          onMoveToVault={async (c) => {
+            try {
+              await api.vaultMoveClip(c.id);
+              setDetailId(null);
+              showToast("Moved to Vault 🔒");
+            } catch (err) {
+              showToast(
+                err instanceof Error
+                  ? err.message
+                  : "Unlock or set up the Vault first",
+              );
+            }
+          }}
           onToast={showToast}
         />
       )}

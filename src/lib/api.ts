@@ -18,6 +18,9 @@ import {
   type Settings,
   type Snippet,
   type TargetApp,
+  type VaultItem,
+  type VaultItemPatch,
+  type VaultStatus,
   type Workspace,
 } from "./types";
 
@@ -53,10 +56,26 @@ export function getWindowLabel(): "main" | "panel" | "snip" {
 
 const MOCK_KEY = "stash-desktop-mock-v1";
 const mockListeners = new Set<() => void>();
+const mockVaultListeners = new Set<() => void>();
 let mockClipboardText = "";
+let mockVaultUnlocked = false;
 
 function emitMock() {
   for (const cb of mockListeners) cb();
+}
+
+function emitVaultMock() {
+  for (const cb of mockVaultListeners) cb();
+}
+
+function mockVaultStatus(db: MockDB): VaultStatus {
+  const items = db.vault.items;
+  return {
+    exists: Boolean(db.vault.passphrase),
+    unlocked: mockVaultUnlocked,
+    itemCount: items.filter((i) => !i.trashedAt).length,
+    trashCount: items.filter((i) => Boolean(i.trashedAt)).length,
+  };
 }
 
 function hashText(text: string): string {
@@ -78,11 +97,17 @@ function sampleSvg(): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+interface MockVault {
+  passphrase: string | null;
+  items: VaultItem[];
+}
+
 interface MockDB {
   clips: Clip[];
   snippets: Snippet[];
   workspaces: Workspace[];
   settings: Settings;
+  vault: MockVault;
 }
 
 function seedMock(): MockDB {
@@ -335,7 +360,13 @@ function seedMock(): MockDB {
       updatedAt: now - 10 * 24 * 60 * min,
     },
   ];
-  return { clips, snippets, workspaces, settings: { ...DEFAULT_SETTINGS } };
+  return {
+    clips,
+    snippets,
+    workspaces,
+    settings: { ...DEFAULT_SETTINGS },
+    vault: { passphrase: null, items: [] },
+  };
 }
 
 function loadMock(): MockDB {
@@ -348,6 +379,10 @@ function loadMock(): MockDB {
         snippets: parsed.snippets ?? [],
         workspaces: parsed.workspaces ?? [],
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+        vault: {
+          passphrase: parsed.vault?.passphrase ?? null,
+          items: parsed.vault?.items ?? [],
+        },
       };
     }
   } catch {
@@ -766,6 +801,210 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       emitMock();
       return removed as unknown as T;
     }
+    case "vault_status": {
+      return mockVaultStatus(db) as unknown as T;
+    }
+    case "vault_setup": {
+      const passphrase = String(args.passphrase ?? "");
+      if (passphrase.length < 6) throw new Error("Passphrase must be at least 6 characters");
+      if (db.vault.passphrase) throw new Error("Vault already exists");
+      db.vault.passphrase = passphrase;
+      mockVaultUnlocked = true;
+      saveMock(db);
+      emitVaultMock();
+      return mockVaultStatus(db) as unknown as T;
+    }
+    case "vault_unlock": {
+      if (!db.vault.passphrase) throw new Error("Vault is not set up");
+      if (String(args.passphrase ?? "") !== db.vault.passphrase) {
+        throw new Error("Wrong passphrase");
+      }
+      mockVaultUnlocked = true;
+      emitVaultMock();
+      return mockVaultStatus(db) as unknown as T;
+    }
+    case "vault_lock": {
+      mockVaultUnlocked = false;
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_change_passphrase": {
+      if (!db.vault.passphrase) throw new Error("Vault is not set up");
+      if (String(args.currentPassphrase ?? "") !== db.vault.passphrase) {
+        throw new Error("Wrong passphrase");
+      }
+      const next = String(args.newPassphrase ?? "");
+      if (next.length < 6) throw new Error("New passphrase must be at least 6 characters");
+      db.vault.passphrase = next;
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_destroy": {
+      if (!db.vault.passphrase) throw new Error("Vault is not set up");
+      if (String(args.passphrase ?? "") !== db.vault.passphrase) {
+        throw new Error("Wrong passphrase");
+      }
+      db.vault = { passphrase: null, items: [] };
+      mockVaultUnlocked = false;
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_list_items": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const items = [...db.vault.items].sort(
+        (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+      );
+      return items as unknown as T;
+    }
+    case "vault_create_item": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const text = String(args.text ?? "");
+      const now = Date.now();
+      const item: VaultItem = {
+        id: `vault-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        kind: (args.kind as Clip["kind"]) || detectKindFromText(text),
+        text,
+        title: (args.title as string) || undefined,
+        tags: ((args.tags as string[]) ?? []).map(cleanTag).filter(Boolean),
+        note: (args.note as string) || undefined,
+        sensitive: /sk-|ghp_|password\s*[:=]/i.test(text),
+        sourceApp: "Vault",
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.vault.items.unshift(item);
+      saveMock(db);
+      emitVaultMock();
+      return item as unknown as T;
+    }
+    case "vault_update_item": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const idx = db.vault.items.findIndex((i) => i.id === args.id);
+      if (idx < 0) throw new Error("Vault item not found");
+      const patch = (args.patch as VaultItemPatch) ?? {};
+      const item = { ...db.vault.items[idx] };
+      if (patch.title !== undefined) item.title = patch.title.trim() || undefined;
+      if (patch.text !== undefined) item.text = patch.text;
+      if (patch.tags !== undefined) item.tags = patch.tags.map(cleanTag).filter(Boolean);
+      if (patch.note !== undefined) item.note = patch.note.trim() || undefined;
+      if (patch.status !== undefined) item.status = patch.status || undefined;
+      if (patch.sensitive !== undefined) item.sensitive = patch.sensitive;
+      item.updatedAt = Date.now();
+      db.vault.items[idx] = item;
+      saveMock(db);
+      emitVaultMock();
+      return item as unknown as T;
+    }
+    case "vault_set_pinned": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const item = db.vault.items.find((i) => i.id === args.id);
+      if (item) {
+        item.pinned = Boolean(args.pinned);
+        item.updatedAt = Date.now();
+      }
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_trash": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const item = db.vault.items.find((i) => i.id === args.id);
+      if (item) {
+        item.trashedAt = Date.now();
+        item.updatedAt = Date.now();
+      }
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_restore": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const item = db.vault.items.find((i) => i.id === args.id);
+      if (item) {
+        item.trashedAt = undefined;
+        item.updatedAt = Date.now();
+      }
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_purge": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      db.vault.items = db.vault.items.filter((i) => i.id !== args.id);
+      saveMock(db);
+      emitVaultMock();
+      return undefined as T;
+    }
+    case "vault_empty_trash": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const before = db.vault.items.length;
+      db.vault.items = db.vault.items.filter((i) => !i.trashedAt);
+      saveMock(db);
+      emitVaultMock();
+      return (before - db.vault.items.length) as unknown as T;
+    }
+    case "vault_move_clip": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const idx = db.clips.findIndex((c) => c.id === args.clipId);
+      if (idx < 0) throw new Error("Clip not found");
+      const clip = db.clips[idx];
+      const now = Date.now();
+      const item: VaultItem = {
+        id: `vault-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        kind: clip.kind,
+        text: clip.text,
+        title: clip.title,
+        description: clip.description,
+        siteName: clip.siteName,
+        thumbnailUrl: clip.thumbnailUrl,
+        faviconUrl: clip.faviconUrl,
+        html: clip.html,
+        rtf: clip.rtf,
+        files: clip.files,
+        thumbData: clip.thumbData,
+        imageWidth: clip.imageWidth,
+        imageHeight: clip.imageHeight,
+        ocrText: clip.ocrText,
+        tags: clip.tags,
+        note: clip.note,
+        status: clip.status,
+        sensitive: clip.sensitive,
+        sourceApp: clip.sourceApp,
+        sourceWindow: clip.sourceWindow,
+        pinned: clip.pinned,
+        createdAt: clip.createdAt,
+        updatedAt: now,
+      };
+      db.vault.items.unshift(item);
+      db.clips.splice(idx, 1);
+      saveMock(db);
+      emitMock();
+      emitVaultMock();
+      return item as unknown as T;
+    }
+    case "vault_paste_item": {
+      if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
+      const item = db.vault.items.find((i) => i.id === args.id);
+      if (!item) throw new Error("Vault item not found");
+      const text =
+        item.kind === "files" && item.files?.length ? item.files.join("\n") : item.text;
+      if (text) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          // ignore
+        }
+        mockClipboardText = text;
+      }
+      return undefined as T;
+    }
+    case "open_vault_in_main": {
+      window.dispatchEvent(new CustomEvent("stash-open-vault"));
+      return undefined as T;
+    }
     case "get_settings": {
       return db.settings as unknown as T;
     }
@@ -938,6 +1177,75 @@ export const api = {
   unloadSamples(): Promise<number> {
     return call<number>("unload_samples");
   },
+  vaultStatus(): Promise<VaultStatus> {
+    return call<VaultStatus>("vault_status");
+  },
+  vaultSetup(passphrase: string): Promise<VaultStatus> {
+    return call<VaultStatus>("vault_setup", { passphrase });
+  },
+  vaultUnlock(passphrase: string): Promise<VaultStatus> {
+    return call<VaultStatus>("vault_unlock", { passphrase });
+  },
+  vaultLock(): Promise<void> {
+    return call<void>("vault_lock");
+  },
+  vaultChangePassphrase(
+    currentPassphrase: string,
+    newPassphrase: string,
+  ): Promise<void> {
+    return call<void>("vault_change_passphrase", {
+      currentPassphrase,
+      newPassphrase,
+    });
+  },
+  vaultDestroy(passphrase: string): Promise<void> {
+    return call<void>("vault_destroy", { passphrase });
+  },
+  vaultListItems(): Promise<VaultItem[]> {
+    return call<VaultItem[]>("vault_list_items");
+  },
+  vaultCreateItem(input: {
+    text: string;
+    kind?: VaultItem["kind"];
+    title?: string;
+    tags?: string[];
+    note?: string;
+  }): Promise<VaultItem> {
+    return call<VaultItem>("vault_create_item", {
+      text: input.text,
+      kind: input.kind,
+      title: input.title,
+      tags: input.tags ?? [],
+      note: input.note,
+    });
+  },
+  vaultUpdateItem(id: string, patch: VaultItemPatch): Promise<VaultItem> {
+    return call<VaultItem>("vault_update_item", { id, patch });
+  },
+  vaultSetPinned(id: string, pinned: boolean): Promise<void> {
+    return call<void>("vault_set_pinned", { id, pinned });
+  },
+  vaultTrash(id: string): Promise<void> {
+    return call<void>("vault_trash", { id });
+  },
+  vaultRestore(id: string): Promise<void> {
+    return call<void>("vault_restore", { id });
+  },
+  vaultPurge(id: string): Promise<void> {
+    return call<void>("vault_purge", { id });
+  },
+  vaultEmptyTrash(): Promise<number> {
+    return call<number>("vault_empty_trash");
+  },
+  vaultMoveClip(clipId: string): Promise<VaultItem> {
+    return call<VaultItem>("vault_move_clip", { clipId });
+  },
+  vaultPasteItem(id: string, plain = false, auto = true): Promise<void> {
+    return call<void>("vault_paste_item", { id, plain, auto });
+  },
+  openVaultInMain(): Promise<void> {
+    return call<void>("open_vault_in_main");
+  },
   getSettings(): Promise<Settings> {
     return call<Settings>("get_settings");
   },
@@ -1023,6 +1331,58 @@ export function onSnipStarted(cb: () => void): () => void {
   let unlisten: UnlistenFn | undefined;
   let cancelled = false;
   void listen("snip-started", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onVaultChanged(cb: () => void): () => void {
+  if (!isTauri()) {
+    mockVaultListeners.add(cb);
+    return () => mockVaultListeners.delete(cb);
+  }
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("vault-changed", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onVaultLocked(cb: () => void): () => void {
+  if (!isTauri()) {
+    mockVaultListeners.add(cb);
+    return () => mockVaultListeners.delete(cb);
+  }
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("vault-locked", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onOpenVault(cb: () => void): () => void {
+  if (!isTauri()) {
+    const handler = () => cb();
+    window.addEventListener("stash-open-vault", handler);
+    return () => window.removeEventListener("stash-open-vault", handler);
+  }
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("open-vault", cb).then((fn) => {
     if (cancelled) fn();
     else unlisten = fn;
   });

@@ -807,6 +807,7 @@ mod tests {
             suppress_hash: Mutex::new(None),
             previous_target: Mutex::new(None),
             snip: Mutex::new(None),
+            vault: Mutex::new(crate::state::VaultSession::new()),
         };
 
         let count = load_sample_data(&state).unwrap();

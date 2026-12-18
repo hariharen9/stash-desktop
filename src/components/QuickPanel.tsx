@@ -13,6 +13,7 @@ import {
   CornerDownLeft,
   Layers,
   Library,
+  Lock,
   Pin,
   Scissors,
   Search,
@@ -55,7 +56,9 @@ import { expandSnippet, snippetPreview } from "../lib/snippet";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
 import type { Clip, Snippet, TargetApp, ViewFilter } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { useVault } from "../hooks/useVault";
 import { ClipPreview } from "./ClipPreview";
+import { VaultPanel } from "./VaultPanel";
 import { EmptyState, KindBadge, Kbd, TagPill, Toast } from "./ui";
 
 type PanelFilter = ViewFilter | "snippets";
@@ -289,6 +292,8 @@ export function QuickPanel({
   const { clips, snippets, loading, reload } = useStashData();
   const { settings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
+  const vault = useVault();
+  const [vaultMode, setVaultMode] = useState(false);
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PanelFilter>("all");
@@ -367,6 +372,7 @@ export function QuickPanel({
     const off = onPanelShown(() => {
       void reload();
       refreshTarget();
+      setVaultMode(false);
       setQuery("");
       setFilter("all");
       setSelectedIndex(0);
@@ -605,6 +611,7 @@ export function QuickPanel({
   // Keyboard handling
   useEffect(() => {
     const handler = (ev: KeyboardEvent) => {
+      if (vaultMode) return;
       const target = ev.target as HTMLElement | null;
       const inField = Boolean(target?.closest("input, textarea, select"));
       const mod = ev.metaKey || ev.ctrlKey;
@@ -709,6 +716,7 @@ export function QuickPanel({
     closePanel,
     focusSearch,
     updateClip,
+    vaultMode,
   ]);
 
   const handleSearchKeyDown = (ev: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -739,6 +747,14 @@ export function QuickPanel({
         <span className="hotkey-hint">
           <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
         </span>
+        <button
+          type="button"
+          className={`icon-btn${vaultMode ? " on" : ""}`}
+          title="Encrypted Vault"
+          onClick={() => setVaultMode((v) => !v)}
+        >
+          <Lock size={15} />
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -780,6 +796,15 @@ export function QuickPanel({
     <div className={`panel-shell${embedded ? " embedded" : ""}`}>
       {panelHeader}
 
+      {vaultMode ? (
+        <VaultPanel
+          vault={vault}
+          onExit={() => setVaultMode(false)}
+          onToast={showToast}
+          targetApp={targetApp}
+        />
+      ) : (
+        <>
       <div className="panel-search-wrap">
         <Search size={18} className="search-ic" />
         <input
@@ -1088,6 +1113,26 @@ export function QuickPanel({
                 </button>
                 <button
                   type="button"
+                  className="btn"
+                  title="Move to Vault (encrypted)"
+                  onClick={() => {
+                    const target = selectedClip;
+                    void api
+                      .vaultMoveClip(target.id)
+                      .then(() => showToast("Moved to Vault 🔒"))
+                      .catch((err) =>
+                        showToast(
+                          err instanceof Error
+                            ? err.message
+                            : "Unlock or set up the Vault first",
+                        ),
+                      );
+                  }}
+                >
+                  <Lock size={15} />
+                </button>
+                <button
+                  type="button"
                   className="btn danger"
                   title="Move to trash"
                   onClick={() => void handleTrashSelected()}
@@ -1167,6 +1212,8 @@ export function QuickPanel({
         <span className="sp" />
         <span className="mut">Stash Desktop</span>
       </div>
+        </>
+      )}
 
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

@@ -186,3 +186,79 @@ pub struct SnipInfo {
     pub width: u32,
     pub height: u32,
 }
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultStatus {
+    pub exists: bool,
+    pub unlocked: bool,
+    pub item_count: usize,
+    pub trash_count: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPayload {
+    pub v: u32,
+    pub kind: String,
+    pub text: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub favicon_url: Option<String>,
+    pub html: Option<String>,
+    pub rtf: Option<String>,
+    pub files: Vec<String>,
+    pub image_base64: Option<String>,
+    pub image_width: Option<i64>,
+    pub image_height: Option<i64>,
+    pub ocr_text: Option<String>,
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub status: Option<String>,
+    pub sensitive: bool,
+    pub source_app: Option<String>,
+    pub source_window: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultItem {
+    pub id: String,
+    pub kind: String,
+    pub text: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub favicon_url: Option<String>,
+    pub html: Option<String>,
+    pub rtf: Option<String>,
+    pub files: Vec<String>,
+    pub thumb_data: Option<String>,
+    pub image_width: Option<i64>,
+    pub image_height: Option<i64>,
+    pub ocr_text: Option<String>,
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub status: Option<String>,
+    pub sensitive: bool,
+    pub source_app: Option<String>,
+    pub source_window: Option<String>,
+    pub pinned: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub trashed_at: Option<i64>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultItemPatch {
+    pub title: Option<String>,
+    pub text: Option<String>,
+    pub tags: Option<Vec<String>>,
+    pub note: Option<String>,
+    pub status: Option<String>,
+    pub sensitive: Option<bool>,
+}

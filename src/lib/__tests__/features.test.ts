@@ -18,6 +18,7 @@ import {
 } from "../smartPaste";
 import { getSnoozePresets } from "../snooze";
 import { TRANSFORMS } from "../transform";
+import { vaultItemToClip } from "../vault";
 import type { Clip } from "../types";
 
 function makeClip(partial: Partial<Clip>): Clip {
@@ -214,6 +215,34 @@ describe("smart paste", () => {
       "Code — main.tsx",
     );
     expect(smartPasteLabel({ app: "WindowsTerminal" })).toContain("plain text");
+  });
+});
+
+describe("vault helpers", () => {
+  it("maps decrypted vault items to clip preview shape", () => {
+    const clip = vaultItemToClip({
+      id: "v1",
+      kind: "text",
+      text: "secret text",
+      tags: ["secret"],
+      sensitive: true,
+      pinned: true,
+      createdAt: 1000,
+      updatedAt: 2000,
+      trashedAt: undefined,
+    });
+    expect(clip).toMatchObject({
+      id: "v1",
+      kind: "text",
+      text: "secret text",
+      pinned: true,
+      saved: true,
+      sensitive: true,
+      lastUsedAt: 2000,
+      tags: ["secret"],
+    });
+    expect(clip.files).toEqual([]);
+    expect(clip.contentHash).toBe("vault:v1");
   });
 });
 
