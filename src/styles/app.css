@@ -2738,14 +2738,35 @@ button.tag-pill:hover {
 
 /* ---------- Bento grid (library card view) ---------- */
 
+/* Container queries make the grid adapt to the actual content area (which
+   depends on window width and sidebar), not just the viewport. */
+.lib-content {
+  container-type: inline-size;
+}
 .timeline {
-  max-width: 1120px;
+  max-width: none;
+  width: 100%;
 }
 .bento-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   align-items: stretch;
+}
+@container (max-width: 1250px) {
+  .bento-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 900px) {
+  .bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 540px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .bento-grid .clip-card {
   height: 100%;
@@ -2770,8 +2791,4 @@ button.tag-pill:hover {
 .bento-grid .link-card.compact .link-desc {
   -webkit-line-clamp: 2;
 }
-@media (max-width: 760px) {
-  .bento-grid {
-    grid-template-columns: 1fr;
-  }
-}
+
