@@ -71,7 +71,7 @@ export function HelpSheet({
         <section>
           <div className="set-sec-ttl">What Stash captures</div>
           <ul className="help-bullets">
-            <li>Text, notes, checklists, links, colors, code, JSON, spreadsheets/tables, files &amp; folders</li>
+            <li>Text, checklists, links, colors, code, JSON, spreadsheets/tables, files &amp; folders</li>
             <li>Rich HTML/RTF formatting for rich paste; Shift+Enter pastes plain</li>
             <li>Images and screenshots — OCR text is indexed for search when Tesseract is installed</li>
             <li>Smart Paste adapts to the target app (plain text for terminals/editors/sheets)</li>
@@ -81,14 +81,14 @@ export function HelpSheet({
           </ul>
         </section>
         <section>
-          <div className="set-sec-ttl">Library</div>
+          <div className="set-sec-ttl">Organization &amp; library</div>
           <ul className="help-bullets">
             <li>
-              <strong>History</strong> is the automatic stream; <strong>Saved</strong> is
-              your permanent lake.
+              <strong>Unsaved</strong> clips are your automatic stream;{" "}
+              <strong>Saved</strong> clips are your permanent library.
             </li>
-            <li>Promote any clip with ★ Save — history cleanup never touches it.</li>
-            <li>Organize with tags, notes, statuses, workspaces, snooze/resurface, and transforms.</li>
+            <li>Keep any clip with ★ Save — clearing unsaved history never touches it.</li>
+            <li>Organize with tags, annotations, statuses, workspaces, snooze/resurface, and transforms.</li>
             <li>Auto-tag rules (domain / keyword), import/export, and Snippets with placeholders.</li>
           </ul>
         </section>

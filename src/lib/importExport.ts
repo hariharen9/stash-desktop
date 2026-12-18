@@ -508,7 +508,7 @@ export function buildExportFile(
       if (clip.description) lines.push(`  - ${clip.description}`);
       if (clip.note) lines.push(`  - ${clip.note.replace(/\n/g, " ")}`);
     } else {
-      const label = clip.kind === "image" ? "Image" : clip.kind === "table" ? "Table" : "Note";
+      const label = clip.kind === "image" ? "Image" : clip.kind === "table" ? "Table" : "Text";
       lines.push(`- **${label}**${tagStr ? ` ${tagStr}` : ""}`);
       if (clip.title) lines.push(`  - ${clip.title}`);
       if (clip.text) {

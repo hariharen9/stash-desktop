@@ -68,7 +68,7 @@ const PANEL_FILTERS: Array<{ id: PanelFilter; label: string }> = [
   { id: "image", label: "Images" },
   { id: "code", label: "Code" },
   { id: "color", label: "Colors" },
-  { id: "text", label: "Notes" },
+  { id: "text", label: "Text" },
   { id: "table", label: "Tables" },
   { id: "files", label: "Files" },
   { id: "snoozed", label: "Snoozed" },
@@ -189,7 +189,7 @@ function ClipRowPreview({
   const preview = lines.slice(0, 2).join(" · ").slice(0, 140);
   return (
     <div className="row-preview">
-      <Highlighted text={preview || "Empty note"} query={query} />
+      <Highlighted text={preview || "Empty text"} query={query} />
     </div>
   );
 }
@@ -755,7 +755,7 @@ export function QuickPanel({
           <button
             type="button"
             className="icon-btn"
-            title="Open Library"
+            title="Open Stash"
             onClick={() => {
               void api.showMain();
               if (isTauri()) void hideCurrentWindow();
@@ -832,7 +832,7 @@ export function QuickPanel({
             isSnippetsMode ? (
               <EmptyState
                 title="No snippets yet"
-                body="Create reusable snippets with placeholders in the Library."
+                body="Create reusable snippets with placeholders in Stash."
               />
             ) : (
               <EmptyState
@@ -967,7 +967,7 @@ export function QuickPanel({
 
               {selectedClip.note && (
                 <div className="preview-note">
-                  <div className="set-sec-ttl">Note</div>
+                  <div className="set-sec-ttl">Annotation</div>
                   <p>{selectedClip.note}</p>
                 </div>
               )}

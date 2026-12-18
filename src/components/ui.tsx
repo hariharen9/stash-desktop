@@ -9,7 +9,7 @@ export const KIND_STYLES: Record<
   ClipKind,
   { label: string; color: string; icon: string }
 > = {
-  text: { label: "note", color: "#8ce99a", icon: "✎" },
+  text: { label: "text", color: "#8ce99a", icon: "T" },
   link: { label: "link", color: "#74c0fc", icon: "↗" },
   image: { label: "image", color: "#ff7eb6", icon: "▧" },
   code: { label: "code", color: "#d0bfff", icon: "⌘" },

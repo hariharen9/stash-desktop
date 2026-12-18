@@ -84,10 +84,9 @@ export function SnippetsView({
     }
   };
 
-  const copy = async (snippet: Snippet) => {
-    const expanded = expandSnippet(snippet.body, { clipboard: mockGetClipboard() });
-    await api.copyText(expanded);
-    onToast("Copied ⧉");
+  const copyRaw = async (snippet: Snippet) => {
+    await api.copyText(snippet.body);
+    onToast("Copied raw snippet ⧉");
   };
 
   return (
@@ -137,9 +136,9 @@ export function SnippetsView({
                 <button
                   type="button"
                   className="btn tiny"
-                  onClick={() => void copy(snippet)}
+                  onClick={() => void copyRaw(snippet)}
                 >
-                  <Copy size={13} /> Copy
+                  <Copy size={13} /> Copy raw
                 </button>
                 <span className="sp" />
                 <button

@@ -278,7 +278,7 @@ export function SettingsSheet({
                 className="fld"
                 rows={3}
                 value={domainText}
-                placeholder={"arxiv.org = research\nnotion.so = notes"}
+                placeholder={"arxiv.org = research\nnotion.so = docs"}
                 onChange={(e) => setDomainText(e.target.value)}
                 onBlur={commitDomainRules}
               />
@@ -315,7 +315,7 @@ export function SettingsSheet({
         </section>
 
         <section className="set-sec">
-          <div className="set-sec-ttl">History & Storage</div>
+          <div className="set-sec-ttl">Retention & Storage</div>
           <div className="row gap-12 wrap">
             <label className="field-label">
               Auto-expire unsaved history
@@ -332,7 +332,7 @@ export function SettingsSheet({
               </select>
             </label>
             <label className="field-label">
-              Max history items
+              Max unsaved history items
               <input
                 className="fld"
                 type="number"
@@ -392,11 +392,11 @@ export function SettingsSheet({
             <PackageOpen size={13} /> Sample pack
           </div>
           <p className="mut small" style={{ marginTop: 0 }}>
-            Load a showcase library with enriched link cards (GitHub, YouTube, PDF, HN,
-            housing portals), a spreadsheet table, copied files, generated screenshots
-            with OCR text, colors, code, rich HTML/RTF notes, checklists, a masked
-            sensitive clip, snoozed &amp; resurfacing clips, archived/trash items, three
-            workspaces, and four snippets.
+            Load a showcase set of clips with enriched link cards (GitHub, YouTube, PDF,
+            HN, housing portals), a spreadsheet table, copied files, generated
+            screenshots with OCR text, colors, code, rich HTML/RTF text, checklists, a
+            masked sensitive clip, snoozed &amp; resurfacing clips, archived/trash items,
+            three workspaces, and four snippets.
           </p>
           <div className="row gap-8 wrap">
             <button

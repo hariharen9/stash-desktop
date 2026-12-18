@@ -144,7 +144,7 @@ function ClipCard({
           </span>
         )}
         {clip.saved && (
-          <span className="pill subtle" title="Saved in library">
+          <span className="pill subtle" title="Saved to library">
             ★ saved
           </span>
         )}
@@ -549,7 +549,7 @@ export function LibraryApp() {
       onConfirm: () => {
         void api
           .clearHistory()
-          .then(() => showToast("History cleared"))
+          .then(() => showToast("Unsaved history cleared"))
           .catch(() => showToast("Couldn't clear history"));
       },
     });
@@ -755,7 +755,7 @@ export function LibraryApp() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search clips, notes, tags, apps…"
+              placeholder="Search clips, text, tags, apps…"
               spellCheck={false}
               autoComplete="off"
             />
@@ -849,14 +849,14 @@ export function LibraryApp() {
                   <input
                     value={captureValue}
                     onChange={(e) => setCaptureValue(e.target.value)}
-                    placeholder="Save a note, link, color, or #tagged thought straight to your library…"
+                    placeholder="Type or paste text, a link, a color, or #tagged thought…"
                   />
                   <button
                     type="submit"
                     className="btn pri"
                     disabled={!captureValue.trim()}
                   >
-                    Save
+                    Capture
                   </button>
                 </form>
               )}
@@ -924,7 +924,7 @@ export function LibraryApp() {
                   body={
                     query
                       ? "Try another word, or clear the search and filters."
-                      : "Copy anything from any app — Stash Desktop captures it automatically. Or save a thought above."
+                      : "Copy anything from any app — Stash Desktop captures it automatically. Or add a clip above."
                   }
                   action={
                     !query && filter === "all" ? (

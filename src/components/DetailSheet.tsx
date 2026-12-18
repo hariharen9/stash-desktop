@@ -270,7 +270,7 @@ export function DetailSheet({
               />
             </label>
             <label className="field-label">
-              Note
+              Annotation
               <textarea
                 className="fld"
                 rows={3}
@@ -279,7 +279,7 @@ export function DetailSheet({
                   setNote(e.target.value);
                   setDirty(true);
                 }}
-                placeholder="Add context, why you saved this…"
+                placeholder="Add context or a reminder about this clip…"
               />
             </label>
             <label className="field-label">
@@ -454,7 +454,7 @@ export function DetailSheet({
         <aside className="detail-side">
           <div className="meta-list">
             <div>
-              <span className="mut small">Captured</span>
+              <span className="mut small">Added</span>
               <span>{formatDateTime(clip.createdAt)}</span>
             </div>
             <div>

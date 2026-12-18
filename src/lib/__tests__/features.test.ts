@@ -179,7 +179,7 @@ My Article,https://example.com/article,Great read,Design/Inspiration,"ui, ux",20
 
     const md = buildExportFile(clips, "markdown", "all");
     expect(md.content).toContain("[Example A](https://example.com/a) #dev");
-    expect(md.content).toContain("**Note** #ideas");
+    expect(md.content).toContain("**Text** #ideas");
   });
 });
 

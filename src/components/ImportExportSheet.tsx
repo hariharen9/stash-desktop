@@ -241,7 +241,7 @@ export function ImportExportSheet({
           </section>
         ) : (
           <section className="set-sec">
-            <div className="set-sec-ttl">Export your library</div>
+            <div className="set-sec-ttl">Export your clips</div>
             <div className="row gap-8 wrap" style={{ marginBottom: 8 }}>
               {(
                 [
