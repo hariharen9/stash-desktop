@@ -1041,9 +1041,10 @@ export function LibraryApp() {
               </div>
 
               {loading ? (
-                <div className="clip-list">
+                <div className="bento-grid">
                   <div className="card"><div className="skel" /><div className="skel" style={{ width: "60%" }} /></div>
                   <div className="card"><div className="skel" /><div className="skel" style={{ width: "72%" }} /></div>
+                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "54%" }} /></div>
                 </div>
               ) : filteredClips.length === 0 ? (
                 <EmptyState
@@ -1179,7 +1180,7 @@ export function LibraryApp() {
                         </h2>
                         <span className="mut small">{group.items.length}</span>
                       </div>
-                      <div className="clip-list">
+                      <div className="bento-grid">
                         {group.items.map((clip) => (
                           <ClipCard
                             key={clip.id}

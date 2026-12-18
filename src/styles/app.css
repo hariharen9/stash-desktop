@@ -2595,3 +2595,43 @@ button.tag-pill:hover {
   border-radius: 6px;
   display: block;
 }
+
+/* ---------- Bento grid (library card view) ---------- */
+
+.timeline {
+  max-width: 1120px;
+}
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.bento-grid .clip-card {
+  height: 100%;
+  min-width: 0;
+  contain-intrinsic-size: 0 200px;
+}
+.bento-grid .clip-card-actions {
+  margin-top: auto;
+}
+.bento-grid .clip-card-content {
+  min-width: 0;
+}
+.bento-grid .clip-card-content .code-preview.compact {
+  max-height: 150px;
+}
+.bento-grid .clip-card-content .clip-image.compact img {
+  max-height: 150px;
+}
+.bento-grid .clip-card-content .table-preview.compact {
+  max-height: 150px;
+}
+.bento-grid .link-card.compact .link-desc {
+  -webkit-line-clamp: 2;
+}
+@media (max-width: 760px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
