@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Eye, EyeOff, FileText, Folder, Loader2, Lock, Timer } from "lucide-react";
 import { api } from "../lib/api";
 import { useInView } from "../hooks/useInView";
+import { highlightCodeToHtml } from "../lib/codeHighlight";
 import { getClipThumbnail } from "../lib/thumbnails";
 import {
   detectLanguage,
@@ -186,6 +187,12 @@ export function ClipPreview({
   const [fullImage, setFullImage] = useState<string | null>(null);
   const [setImgNode, imgInView] = useInView<HTMLDivElement>();
 
+  const highlightedCode = useMemo(() => {
+    if (kind !== "code") return null;
+    const lang = detectLanguage(clip.text);
+    return { lang, html: highlightCodeToHtml(clip.text, lang, query) };
+  }, [kind, clip.text, query]);
+
   useEffect(() => {
     setRevealed(false);
     setThumbSrc(clip.thumbData ?? null);
@@ -365,12 +372,15 @@ export function ClipPreview({
   }
 
   if (kind === "code") {
-    const lang = detectLanguage(clip.text);
+    const lang = highlightedCode?.lang ?? null;
     return (
       <div className={`code-preview${compact ? " compact" : ""}`}>
         {lang && <span className="lang-pill">{lang}</span>}
         <pre>
-          <Highlighted text={clip.text} query={query} />
+          <code
+            className={`hljs${lang ? ` language-${lang}` : ""}`}
+            dangerouslySetInnerHTML={{ __html: highlightedCode?.html ?? "" }}
+          />
         </pre>
       </div>
     );

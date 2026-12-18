@@ -1082,7 +1082,147 @@ button.tag-pill:hover {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.code-preview pre code.hljs {
+  display: block;
+  padding: 0;
+  background: transparent;
+  color: #f3efe3;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: inherit;
+  word-break: inherit;
+}
 .code-preview mark.hl {
+  background: var(--ac);
+  color: #161616;
+}
+
+/* ---------- Syntax highlighting (highlight.js tokens) ---------- */
+
+.hljs-comment,
+.hljs-quote {
+  color: #8a91a8;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+  color: #ff7eb6;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: #74c0fc;
+}
+.hljs-title.class_,
+.hljs-type,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: #ffd43b;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-attribute,
+.hljs-template-tag,
+.hljs-meta .hljs-string {
+  color: #b2f2bb;
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: #ffc078;
+}
+.hljs-built_in,
+.hljs-builtin-name {
+  color: #d0bfff;
+}
+.hljs-attr,
+.hljs-property,
+.hljs-params,
+.hljs-variable,
+.hljs-template-variable {
+  color: #9ad8ff;
+}
+.hljs-tag,
+.hljs-name {
+  color: #ff8787;
+}
+.hljs-meta,
+.hljs-punctuation {
+  color: #9aa0b4;
+}
+.hljs-addition {
+  color: #b2f2bb;
+  background: rgba(64, 192, 87, 0.16);
+}
+.hljs-deletion {
+  color: #ffa8a8;
+  background: rgba(250, 82, 82, 0.16);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* Light-surface variant for one-line code previews in panel rows. */
+.row-code-line .hljs-comment,
+.row-code-line .hljs-quote {
+  color: #868e96;
+}
+.row-code-line .hljs-keyword,
+.row-code-line .hljs-selector-tag,
+.row-code-line .hljs-literal,
+.row-code-line .hljs-doctag {
+  color: #c2255c;
+}
+.row-code-line .hljs-title,
+.row-code-line .hljs-title.function_,
+.row-code-line .hljs-section {
+  color: #1971c2;
+}
+.row-code-line .hljs-title.class_,
+.row-code-line .hljs-type {
+  color: #6741d9;
+}
+.row-code-line .hljs-string,
+.row-code-line .hljs-regexp,
+.row-code-line .hljs-attribute {
+  color: #2b8a3e;
+}
+.row-code-line .hljs-number,
+.row-code-line .hljs-symbol,
+.row-code-line .hljs-bullet,
+.row-code-line .hljs-link {
+  color: #d9480f;
+}
+.row-code-line .hljs-built_in,
+.row-code-line .hljs-builtin-name {
+  color: #6741d9;
+}
+.row-code-line .hljs-attr,
+.row-code-line .hljs-property,
+.row-code-line .hljs-params,
+.row-code-line .hljs-variable,
+.row-code-line .hljs-template-variable {
+  color: #0c8599;
+}
+.row-code-line .hljs-tag,
+.row-code-line .hljs-name {
+  color: #c92a2a;
+}
+.row-code-line .hljs-meta,
+.row-code-line .hljs-punctuation {
+  color: #868e96;
+}
+.row-code-line mark.hl {
   background: var(--ac);
   color: #161616;
 }

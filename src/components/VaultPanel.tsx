@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { VaultApi } from "../hooks/useVault";
 import { api, hideCurrentWindow, isTauri } from "../lib/api";
+import { highlightCodeToHtml } from "../lib/codeHighlight";
 import {
   clipTitle,
   detectLanguage,
@@ -70,13 +71,16 @@ function VaultRow({ item, active, query, onClick, onDoubleClick }: {
     );
   } else if (kind === "code") {
     const lang = detectLanguage(item.text);
-    const first = item.text.split("\n").find((l) => l.trim()) ?? "";
+    const first = (item.text.split("\n").find((l) => l.trim()) ?? "").slice(0, 100);
     preview = (
       <div className="row-preview">
         {lang && <span className="lang-pill">{lang}</span>}
-        <span className="mono row-code-line">
-          <Highlighted text={first.slice(0, 100)} query={query} />
-        </span>
+        <span
+          className="mono row-code-line"
+          dangerouslySetInnerHTML={{
+            __html: highlightCodeToHtml(first, lang, query),
+          }}
+        />
       </div>
     );
   } else if (kind === "table") {

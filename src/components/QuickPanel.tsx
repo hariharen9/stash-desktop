@@ -62,6 +62,7 @@ import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform"
 import type { Clip, Snippet, TargetApp, ViewFilter } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
+import { highlightCodeToHtml } from "../lib/codeHighlight";
 import { ClipPreview } from "./ClipPreview";
 import { FilterIcon } from "./icons";
 import { LazyClipImage } from "./LazyClipImage";
@@ -152,14 +153,17 @@ function ClipRowPreview({
     );
   }
   if (kind === "code") {
-    const firstLine = clip.text.split("\n").find((l) => l.trim()) ?? "";
+    const firstLine = (clip.text.split("\n").find((l) => l.trim()) ?? "").slice(0, 110);
     const lang = detectLanguage(clip.text);
     return (
       <div className="row-preview">
         {lang && <span className="lang-pill">{lang}</span>}
-        <span className="mono row-code-line">
-          <Highlighted text={firstLine.slice(0, 110)} query={query} />
-        </span>
+        <span
+          className="mono row-code-line"
+          dangerouslySetInnerHTML={{
+            __html: highlightCodeToHtml(firstLine, lang, query),
+          }}
+        />
       </div>
     );
   }
