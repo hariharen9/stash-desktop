@@ -3,9 +3,12 @@ import {
   Archive,
   ArrowUpRight,
   Clipboard,
+  Clock,
   Copy,
   Pin,
+  RefreshCw,
   RotateCcw,
+  ScanText,
   Sparkles,
   Star,
   Trash2,
@@ -18,13 +21,15 @@ import {
   normalizeUrl,
 } from "../lib/detect";
 import { formatBytes, formatDateTime, tagColor } from "../lib/format";
+import { formatSnoozeUntil, getSnoozePresets } from "../lib/snooze";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
-import { STATUS_LIST, type Clip, type ClipPatch } from "../lib/types";
+import { STATUS_LIST, type Clip, type ClipPatch, type Workspace } from "../lib/types";
 import { ClipPreview } from "./ClipPreview";
 import { KindBadge, Sheet } from "./ui";
 
 export function DetailSheet({
   clip,
+  workspaces,
   onClose,
   onUpdate,
   onTrash,
@@ -33,6 +38,7 @@ export function DetailSheet({
   onToast,
 }: {
   clip: Clip;
+  workspaces: Workspace[];
   onClose: () => void;
   onUpdate: (id: string, patch: ClipPatch, msg?: string) => Promise<void>;
   onTrash: (clip: Clip) => void;
@@ -45,8 +51,10 @@ export function DetailSheet({
   const [note, setNote] = useState(clip.note ?? "");
   const [tagsText, setTagsText] = useState(clip.tags.join(", "));
   const [status, setStatus] = useState(clip.status ?? "");
+  const [workspaceId, setWorkspaceId] = useState(clip.workspaceId ?? "");
   const [transformId, setTransformId] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
 
   useEffect(() => {
     setTitle(clip.title ?? "");
@@ -54,6 +62,7 @@ export function DetailSheet({
     setNote(clip.note ?? "");
     setTagsText(clip.tags.join(", "));
     setStatus(clip.status ?? "");
+    setWorkspaceId(clip.workspaceId ?? "");
     setDirty(false);
   }, [clip.id]);
 
@@ -99,10 +108,44 @@ export function DetailSheet({
         note,
         tags: parsedTags,
         status,
+        workspaceId,
       },
       "Changes saved ✓",
     );
     setDirty(false);
+  };
+
+  const runOcr = async () => {
+    setOcrBusy(true);
+    try {
+      const result = await api.ocrClip(clip.id);
+      onToast(result ? "OCR text extracted ✓" : "No text found in image");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "OCR failed");
+    } finally {
+      setOcrBusy(false);
+    }
+  };
+
+  const enrich = async () => {
+    try {
+      await api.enrichClip(clip.id);
+      onToast("Fetching link metadata…");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Couldn't enrich link");
+    }
+  };
+
+  const snooze = async (ts?: number) => {
+    if (ts === undefined) {
+      await onUpdate(clip.id, { clearSnooze: true }, "Unsnoozed ✓");
+    } else {
+      await onUpdate(
+        clip.id,
+        { snoozedUntil: ts },
+        `Snoozed until ${formatSnoozeUntil(ts)} ⏰`,
+      );
+    }
   };
 
   const toggleCheckbox = (lineIndex: number) => {
@@ -283,6 +326,24 @@ export function DetailSheet({
                   ))}
                 </select>
               </label>
+              <label className="field-label grow">
+                Workspace
+                <select
+                  className="fld"
+                  value={workspaceId}
+                  onChange={(e) => {
+                    setWorkspaceId(e.target.value);
+                    setDirty(true);
+                  }}
+                >
+                  <option value="">No workspace</option>
+                  {workspaces.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="row gap-6" style={{ alignSelf: "end" }}>
                 {!clip.trashedAt && (
                   <>
@@ -306,6 +367,47 @@ export function DetailSheet({
                 )}
               </div>
             </div>
+            {!clip.trashedAt && (
+              <div className="row gap-6 wrap">
+                {effectiveKind(clip) === "link" && (
+                  <button type="button" className="btn tiny" onClick={() => void enrich()}>
+                    <RefreshCw size={13} /> Refresh link preview
+                  </button>
+                )}
+                {effectiveKind(clip) === "image" && (
+                  <button
+                    type="button"
+                    className="btn tiny"
+                    disabled={ocrBusy}
+                    onClick={() => void runOcr()}
+                  >
+                    <ScanText size={13} /> {ocrBusy ? "Reading image…" : "Extract text (OCR)"}
+                  </button>
+                )}
+                <span className="row gap-6 wrap">
+                  <Clock size={13} className="mut" />
+                  {getSnoozePresets().map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      className="btn tiny"
+                      onClick={() => void snooze(p.ts)}
+                    >
+                      ⏰ {p.shortLabel}
+                    </button>
+                  ))}
+                  {clip.snoozedUntil !== undefined && (
+                    <button
+                      type="button"
+                      className="btn tiny pri"
+                      onClick={() => void snooze(undefined)}
+                    >
+                      Wake now
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
           </div>
 
           {clip.kind !== "image" && (
@@ -391,6 +493,18 @@ export function DetailSheet({
               <div>
                 <span className="mut small">Trashed</span>
                 <span>{formatDateTime(clip.trashedAt)}</span>
+              </div>
+            )}
+            {clip.snoozedUntil !== undefined && (
+              <div>
+                <span className="mut small">Snoozed until</span>
+                <span>{formatSnoozeUntil(clip.snoozedUntil)}</span>
+              </div>
+            )}
+            {clip.ocrText && (
+              <div>
+                <span className="mut small">OCR text</span>
+                <span>{clip.ocrText}</span>
               </div>
             )}
           </div>

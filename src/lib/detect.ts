@@ -210,17 +210,38 @@ export function detectLanguage(text: string): string | null {
   return null;
 }
 
+export function isTableText(text: string): boolean {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return false;
+  const counts = lines.map((l) => l.split("\t").length - 1);
+  const first = counts[0];
+  return first >= 1 && counts.every((c) => c === first);
+}
+
+export function parseTableRows(text: string): string[][] {
+  return text
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0)
+    .map((l) => l.replace(/\r$/, "").split("\t"));
+}
+
 export function detectKindFromText(text: string): ClipKind {
   const t = text.trim();
   if (!t) return "text";
   if (isUrl(t)) return "link";
   if (isColorText(t)) return "color";
+  if (isTableText(text)) return "table";
   if (detectLanguage(t)) return "code";
   return "text";
 }
 
 export function effectiveKind(clip: Clip): ClipKind {
   if (clip.kind === "image") return "image";
+  if (clip.kind === "files" || (clip.files && clip.files.length > 0)) return "files";
+  if (clip.kind === "table" || isTableText(clip.text)) return "table";
   if (clip.kind === "link" && clip.text && isUrl(clip.text.trim())) return "link";
   if (clip.kind === "color" && clip.text && isColorText(clip.text)) return "color";
   if (clip.kind === "code") return "code";
@@ -232,8 +253,21 @@ export function effectiveKind(clip: Clip): ClipKind {
 export function clipTitle(clip: Clip): string {
   if (clip.title && clip.title.trim()) return clip.title.trim();
   if (clip.kind === "image") return clip.note || "Image clip";
+  if (clip.kind === "files") {
+    const files = clip.files ?? [];
+    if (files.length === 1) return files[0].split(/[\\/]/).pop() || files[0];
+    return `${files.length} file${files.length === 1 ? "" : "s"}`;
+  }
   if (clip.kind === "link" || isUrl(clip.text.trim())) {
     return fallbackTitleFromUrl(normalizeUrl(clip.text.trim()));
+  }
+  if (clip.kind === "table") {
+    const rows = parseTableRows(clip.text);
+    if (rows.length > 0) {
+      const joined = rows[0].filter(Boolean).join(" | ");
+      return joined.length > 80 ? `${joined.slice(0, 80)}…` : joined || "Table";
+    }
+    return "Table";
   }
   const firstLine = clip.text.split("\n").find((l) => l.trim()) ?? "";
   return firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine || "Untitled";

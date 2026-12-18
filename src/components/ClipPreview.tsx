@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { Eye, EyeOff, FileText, Folder, Loader2, Lock } from "lucide-react";
 import { api } from "../lib/api";
 import {
   detectLanguage,
@@ -8,6 +8,7 @@ import {
   fallbackTitleFromUrl,
   formatDuration,
   normalizeUrl,
+  parseTableRows,
 } from "../lib/detect";
 import { colorToHex } from "../lib/format";
 import { splitHighlight } from "../lib/search";
@@ -84,6 +85,87 @@ function ChecklistText({
   );
 }
 
+function TablePreview({
+  text,
+  query,
+  compact,
+}: {
+  text: string;
+  query: string;
+  compact?: boolean;
+}) {
+  const rows = parseTableRows(text);
+  if (rows.length === 0) {
+    return <div className="clip-text">{text}</div>;
+  }
+  const [head, ...body] = rows;
+  return (
+    <div className={`table-preview${compact ? " compact" : ""}`}>
+      <table>
+        <thead>
+          <tr>
+            {head.map((cell, i) => (
+              <th key={i}>
+                <Highlighted text={cell || " "} query={query} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((row, r) => (
+            <tr key={r}>
+              {row.map((cell, c) => (
+                <td key={c}>
+                  <Highlighted text={cell} query={query} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="table-caption">
+        {body.length} row{body.length === 1 ? "" : "s"} · {head.length} col
+        {head.length === 1 ? "" : "s"}
+      </div>
+    </div>
+  );
+}
+
+function FilesPreview({
+  files,
+  compact,
+}: {
+  files: string[];
+  compact?: boolean;
+}) {
+  const list = files ?? [];
+  if (list.length === 0) {
+    return <div className="clip-text">No files</div>;
+  }
+  return (
+    <div className={`files-preview${compact ? " compact" : ""}`}>
+      {list.map((path, i) => {
+        const parts = path.split(/[\\/]/);
+        const name = parts[parts.length - 1] || path;
+        const dir = parts.slice(0, -1).join("\\");
+        const isDir = !/\.[a-z0-9]{1,8}$/i.test(name);
+        return (
+          <div className="file-row" key={`${path}-${i}`}>
+            {isDir ? <Folder size={15} /> : <FileText size={15} />}
+            <div className="file-info">
+              <span className="file-name">{name}</span>
+              {dir && <span className="file-dir mono small">{dir}</span>}
+            </div>
+          </div>
+        );
+      })}
+      {list.length > 1 && (
+        <div className="table-caption">{list.length} items copied together</div>
+      )}
+    </div>
+  );
+}
+
 export function ClipPreview({
   clip,
   query = "",
@@ -147,6 +229,14 @@ export function ClipPreview({
         ) : (
           <div className="image-placeholder">Image preview unavailable</div>
         )}
+        {clip.ocrText && (
+          <div className="ocr-caption">
+            <span className="ocr-label">OCR</span>
+            <span>
+              <Highlighted text={clip.ocrText} query={query} />
+            </span>
+          </div>
+        )}
         {clip.sensitive && (
           <button
             type="button"
@@ -161,6 +251,14 @@ export function ClipPreview({
         )}
       </div>
     );
+  }
+
+  if (kind === "files") {
+    return <FilesPreview files={clip.files ?? []} compact={compact} />;
+  }
+
+  if (kind === "table") {
+    return <TablePreview text={clip.text} query={query} compact={compact} />;
   }
 
   if (kind === "color") {
@@ -184,12 +282,13 @@ export function ClipPreview({
       info.kind === "youtube" && info.ytId
         ? `https://i.ytimg.com/vi/${info.ytId}/hqdefault.jpg`
         : null;
+    const thumb = clip.thumbnailUrl || ytThumb;
     return (
       <div className={`link-card${compact ? " compact" : ""}`}>
-        {ytThumb && !compact && (
+        {thumb && !compact && (
           <img
             className="link-thumb"
-            src={ytThumb}
+            src={thumb}
             alt=""
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).style.display = "none";
@@ -198,20 +297,39 @@ export function ClipPreview({
         )}
         <div className="link-body">
           <div className="row gap-6 wrap">
-            <span
-              className="link-kind"
-              style={{ background: info.color }}
-            >
+            <span className="link-kind" style={{ background: info.color }}>
               {info.label}
             </span>
-            <span className="mut small mono">{info.host}</span>
+            {clip.faviconUrl && (
+              <img
+                className="link-favicon"
+                src={clip.faviconUrl}
+                alt=""
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                }}
+              />
+            )}
+            <span className="mut small mono">
+              {clip.siteName || info.host}
+            </span>
             {info.ytStart ? (
               <span className="time-badge">⏱ {formatDuration(info.ytStart)}</span>
             ) : null}
+            {clip.loading && (
+              <span className="loading-pill">
+                <Loader2 size={11} className="spin" /> enriching
+              </span>
+            )}
           </div>
           <div className="link-title">
             <Highlighted text={title} query={query} />
           </div>
+          {clip.description && (
+            <div className="link-desc">
+              <Highlighted text={clip.description} query={query} />
+            </div>
+          )}
           <div className="link-url mono small">
             <Highlighted text={url} query={query} />
           </div>

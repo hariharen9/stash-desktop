@@ -1,3 +1,4 @@
+use crate::models::{DomainTagRule, KeywordTagRule};
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -26,6 +27,44 @@ pub fn is_sensitive(text: &str) -> bool {
     sensitive_re().is_match(text)
 }
 
+fn looks_like_table(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.len() < 2 {
+        return false;
+    }
+    let counts: Vec<usize> = lines.iter().map(|l| l.matches('\t').count()).collect();
+    let first = counts[0];
+    first >= 1 && counts.iter().all(|c| *c == first)
+}
+
+pub fn hostname_of_url(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    let with_scheme = if t.starts_with("http://") || t.starts_with("https://") {
+        t.to_string()
+    } else if !t.contains(char::is_whitespace) && t.contains('.') {
+        format!("https://{t}")
+    } else {
+        return None;
+    };
+    let after_scheme = with_scheme
+        .split("://")
+        .nth(1)?
+        .split(['/', '?', '#'])
+        .next()?
+        .split('@')
+        .last()?;
+    let host = after_scheme
+        .split(':')
+        .next()?
+        .trim_start_matches("www.")
+        .to_lowercase();
+    if host.is_empty() || !host.contains('.') {
+        None
+    } else {
+        Some(host)
+    }
+}
+
 pub fn detect_kind(text: &str) -> String {
     let t = text.trim();
     if t.is_empty() {
@@ -38,6 +77,9 @@ pub fn detect_kind(text: &str) -> String {
     }
     if color_re().is_match(t) {
         return "color".into();
+    }
+    if looks_like_table(t) {
+        return "table".into();
     }
     let looks_json =
         (t.starts_with('{') && t.ends_with('}')) || (t.starts_with('[') && t.ends_with(']'));
@@ -80,6 +122,101 @@ pub fn detect_kind(text: &str) -> String {
         }
     }
     "text".into()
+}
+
+/// Compute automatic tags for a captured clip from link kind, portals, and user rules.
+pub fn compute_auto_tags(
+    kind: &str,
+    text: &str,
+    domain_rules: &[DomainTagRule],
+    keyword_rules: &[KeywordTagRule],
+    enabled: bool,
+) -> Vec<String> {
+    if !enabled {
+        return Vec::new();
+    }
+    let mut tags: Vec<String> = Vec::new();
+    let mut add = |raw: &str| {
+        let clean = raw.trim().trim_start_matches('#').to_lowercase();
+        if !clean.is_empty() && !tags.contains(&clean) {
+            tags.push(clean);
+        }
+    };
+
+    let host = hostname_of_url(text);
+    if kind == "link" {
+        if let Some(h) = host.as_deref() {
+            let path = text.trim().to_lowercase();
+            if h == "youtube.com"
+                || h == "youtu.be"
+                || h == "youtube-nocookie.com"
+                || h == "vimeo.com"
+            {
+                add("video");
+            } else if h == "open.spotify.com" {
+                add("music");
+            } else if h == "github.com" {
+                add("repo");
+            } else if h == "npmjs.com" || h == "stackoverflow.com" {
+                add("dev");
+            } else if h == "pypi.org" {
+                add("python");
+            } else if h == "news.ycombinator.com" || h.ends_with(".wikipedia.org") {
+                add("reading");
+            } else if h == "figma.com" {
+                add("design");
+            } else if h == "x.com" || h == "twitter.com" {
+                add("social");
+            } else if h == "reddit.com" || h == "old.reddit.com" {
+                add("reddit");
+            }
+            if path.contains(".pdf") {
+                add("pdf");
+            }
+            let portal_tags: &[(&str, &[&str])] = &[
+                ("99acres.com", &["housing", "99acres"]),
+                ("magicbricks.com", &["housing", "magicbricks"]),
+                ("housing.com", &["housing"]),
+                ("nobroker.in", &["housing", "nobroker"]),
+                ("squareyards.com", &["housing"]),
+                ("commonfloor.com", &["housing"]),
+            ];
+            for (domain, portal_tags) in portal_tags {
+                if h == *domain || h.ends_with(&format!(".{domain}")) {
+                    for t in *portal_tags {
+                        add(t);
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(h) = host.as_deref() {
+        for rule in domain_rules {
+            let domain = rule
+                .domain
+                .trim()
+                .to_lowercase()
+                .trim_start_matches("www.")
+                .to_string();
+            if domain.is_empty() {
+                continue;
+            }
+            if h == domain || h.ends_with(&format!(".{domain}")) {
+                add(&rule.tag);
+            }
+        }
+    }
+
+    let haystack = format!("{} {}", text, host.unwrap_or_default()).to_lowercase();
+    for rule in keyword_rules {
+        let kw = rule.keyword.trim().to_lowercase();
+        if !kw.is_empty() && haystack.contains(&kw) {
+            add(&rule.tag);
+        }
+    }
+
+    tags
 }
 
 // ---------------- Windows platform helpers ----------------
@@ -273,7 +410,51 @@ mod tests {
         assert_eq!(detect_kind("#ffd93d"), "color");
         assert_eq!(detect_kind("rgb(255, 0, 0)"), "color");
         assert_eq!(detect_kind("{\"a\": 1}"), "code");
+        assert_eq!(detect_kind("a\tb\n1\t2"), "table");
         assert_eq!(detect_kind("just a note"), "text");
+    }
+
+    #[test]
+    fn computes_auto_tags() {
+        let domain_rules = vec![DomainTagRule {
+            domain: "arxiv.org".into(),
+            tag: "research".into(),
+        }];
+        let keyword_rules = vec![KeywordTagRule {
+            keyword: "3bhk".into(),
+            tag: "3bhk".into(),
+        }];
+        let tags = compute_auto_tags(
+            "link",
+            "https://www.youtube.com/watch?v=Tn6-PIqc4UM",
+            &domain_rules,
+            &keyword_rules,
+            true,
+        );
+        assert!(tags.contains(&"video".to_string()));
+
+        let tags = compute_auto_tags(
+            "link",
+            "https://arxiv.org/abs/1706.03762",
+            &domain_rules,
+            &keyword_rules,
+            true,
+        );
+        assert!(tags.contains(&"research".to_string()));
+
+        let tags = compute_auto_tags(
+            "link",
+            "https://99acres.com/3bhk-flat",
+            &domain_rules,
+            &keyword_rules,
+            true,
+        );
+        assert!(tags.contains(&"housing".to_string()));
+        assert!(tags.contains(&"99acres".to_string()));
+        assert!(tags.contains(&"3bhk".to_string()));
+
+        let none = compute_auto_tags("link", "https://github.com/a/b", &[], &[], false);
+        assert!(none.is_empty());
     }
 
     #[test]

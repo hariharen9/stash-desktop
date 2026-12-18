@@ -1,12 +1,18 @@
 mod db;
+mod metadata;
 mod models;
+mod ocr;
 mod platform;
 mod state;
 mod watcher;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use models::{Clip, ClipPatch, Settings, Snippet};
-use state::AppState;
+use clipboard_rs::common::RustImage;
+use clipboard_rs::{Clipboard, ClipboardContent, ClipboardContext, RustImageData};
+use models::{
+    Clip, ClipPatch, ImportItem, ImportResult, Settings, SnipInfo, Snippet, TargetApp, Workspace,
+};
+use state::{AppState, PreviousTarget};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -102,24 +108,50 @@ fn create_clip(
     if text.len() > watcher::MAX_TEXT_BYTES {
         return Err("Clip is too large (over 2 MB)".into());
     }
+    let settings = { state.settings.lock().unwrap().clone() };
     let sensitive = platform::is_sensitive(&text);
     let kind = kind
         .filter(|k| !k.is_empty())
         .unwrap_or_else(|| platform::detect_kind(&text));
+    let auto_tags = platform::compute_auto_tags(
+        &kind,
+        &text,
+        &settings.domain_tag_rules,
+        &settings.keyword_tag_rules,
+        settings.auto_tag_enabled,
+    );
+    let merged_tags = {
+        let mut merged = tags;
+        for t in auto_tags {
+            if !merged.contains(&t) {
+                merged.push(t);
+            }
+        }
+        merged
+    };
+    let is_link = kind == "link";
     let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
     let new = db::NewClip {
         kind,
         size_bytes: text.len() as i64,
-        text,
+        text: text.clone(),
         title: title.filter(|t| !t.trim().is_empty()),
+        description: None,
+        site_name: None,
+        thumbnail_url: None,
+        favicon_url: None,
         html: None,
+        rtf: None,
+        files: Vec::new(),
         blob_path: None,
         thumb_data: None,
         image_width: None,
         image_height: None,
         source_app: Some("Stash".into()),
         source_window: None,
+        tags: merged_tags,
         sensitive,
+        loading: is_link,
         content_hash: hash,
     };
     let (clip, _) = {
@@ -127,7 +159,7 @@ fn create_clip(
         db::insert_or_bump_clip(&conn, new)?
     };
     let patch = ClipPatch {
-        tags: Some(tags),
+        tags: Some(clip.tags.clone()),
         note: note.filter(|n| !n.trim().is_empty()),
         saved,
         ..Default::default()
@@ -136,9 +168,13 @@ fn create_clip(
         let conn = state.db.lock().unwrap();
         db::update_clip(&conn, &clip.id, patch)?
     };
+    let final_clip = updated.unwrap_or(clip);
+    if is_link && final_clip.title.is_none() {
+        metadata::spawn_enrich(app.clone(), final_clip.id.clone(), text);
+    }
     prune_state(&state);
     emit_changed(&app);
-    Ok(updated.unwrap_or(clip))
+    Ok(final_clip)
 }
 
 #[tauri::command]
@@ -239,9 +275,11 @@ fn maybe_auto_paste(app: &AppHandle, state: &AppState, auto: bool) {
     if let Some(panel) = app.get_webview_window("panel") {
         let _ = panel.hide();
     }
-    let previous = { state.previous_window.lock().unwrap().take() };
-    if let Some(hwnd) = previous {
-        platform::focus_window(hwnd);
+    let previous = { state.previous_target.lock().unwrap().take() };
+    if let Some(target) = previous {
+        if let Some(hwnd) = target.hwnd {
+            platform::focus_window(hwnd);
+        }
     }
     std::thread::sleep(Duration::from_millis(150));
     platform::simulate_paste();
@@ -263,8 +301,9 @@ fn paste_clip(
         return Err("Clip not found".into());
     };
     let settings = { state.settings.lock().unwrap().clone() };
+    let clipboard = ClipboardContext::new().map_err(|e| e.to_string())?;
 
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let suppress_hash;
     if clip.kind == "image" {
         if let Some(path) = &clip.blob_path {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
@@ -272,33 +311,64 @@ fn paste_clip(
                 .map_err(|e| e.to_string())?
                 .to_rgba8();
             let (w, h) = img.dimensions();
-            let raw = img.into_raw();
+            let raw = img.clone().into_raw();
             let hash = format!("img:{}", watcher::sha256_hex(&raw));
-            set_suppress(&state, hash);
-            let res = clipboard.set_image(arboard::ImageData {
-                width: w as usize,
-                height: h as usize,
-                bytes: std::borrow::Cow::Owned(raw),
-            });
-            if let Err(e) = res {
+            set_suppress(&state, hash.clone());
+            let img_data = RustImageData::from_dynamic_image(image::DynamicImage::ImageRgba8(img));
+            let contents = vec![ClipboardContent::Image(img_data)];
+            if let Err(e) = clipboard.set(contents) {
                 clear_suppress(&state);
                 return Err(e.to_string());
             }
+            let _ = (w, h);
+            suppress_hash = hash;
+        } else {
+            return Err("Image data missing".into());
         }
+    } else if clip.kind == "files" && !clip.files.is_empty() && !plain {
+        let files_hash = format!(
+            "files:{}",
+            watcher::sha256_hex(clip.files.join("\n").as_bytes())
+        );
+        set_suppress(&state, files_hash.clone());
+        let mut contents = vec![ClipboardContent::Files(clip.files.clone())];
+        if !clip.text.is_empty() {
+            contents.push(ClipboardContent::Text(clip.text.clone()));
+        }
+        if let Err(e) = clipboard.set(contents) {
+            clear_suppress(&state);
+            return Err(e.to_string());
+        }
+        suppress_hash = files_hash;
     } else {
         let text = clip.text.clone();
-        let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
+        let basis = if text.trim().is_empty() {
+            clip.html.clone().unwrap_or_default()
+        } else {
+            text.clone()
+        };
+        let hash = format!("txt:{}", watcher::sha256_hex(basis.as_bytes()));
         set_suppress(&state, hash.clone());
-        let _ = plain;
-        if let Err(e) = clipboard.set_text(text) {
+        let mut contents = vec![ClipboardContent::Text(text.clone())];
+        if !plain {
+            if let Some(html) = clip.html.clone() {
+                contents.push(ClipboardContent::Html(html));
+            }
+            if let Some(rtf) = clip.rtf.clone() {
+                contents.push(ClipboardContent::Rtf(rtf));
+            }
+        }
+        if let Err(e) = clipboard.set(contents) {
             clear_suppress(&state);
             return Err(e.to_string());
         }
         if clip.sensitive && settings.auto_clear_sensitive {
-            watcher::schedule_sensitive_clear(hash);
+            watcher::schedule_sensitive_clear(hash.clone());
         }
+        suppress_hash = hash;
     }
     drop(clipboard);
+    let _ = suppress_hash;
 
     {
         let conn = state.db.lock().unwrap();
@@ -312,7 +382,7 @@ fn paste_clip(
 
 #[tauri::command]
 fn copy_text(state: State<'_, AppState>, text: String) -> Result<(), String> {
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let clipboard = ClipboardContext::new().map_err(|e| e.to_string())?;
     let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
     set_suppress(&state, hash);
     if let Err(e) = clipboard.set_text(text) {
@@ -331,7 +401,7 @@ fn paste_text(
 ) -> Result<(), String> {
     let settings = { state.settings.lock().unwrap().clone() };
     let sensitive = platform::is_sensitive(&text);
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let clipboard = ClipboardContext::new().map_err(|e| e.to_string())?;
     let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
     set_suppress(&state, hash.clone());
     if let Err(e) = clipboard.set_text(text) {
@@ -349,6 +419,136 @@ fn paste_text(
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
     show_main(&app);
+}
+
+fn open_snip(app: &AppHandle) -> Result<(), String> {
+    let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
+    if monitors.is_empty() {
+        return Err("No monitor available for screen capture".into());
+    }
+    let idx = monitors
+        .iter()
+        .position(|m| m.is_primary().unwrap_or(false))
+        .unwrap_or(0);
+    let monitor = &monitors[idx];
+    let mx = monitor.x().map_err(|e| e.to_string())?;
+    let my = monitor.y().map_err(|e| e.to_string())?;
+    let mw = monitor.width().map_err(|e| e.to_string())?;
+    let mh = monitor.height().map_err(|e| e.to_string())?;
+    let image = monitor.capture_image().map_err(|e| e.to_string())?;
+    let state = app.state::<AppState>();
+    *state.snip.lock().unwrap() = Some(image);
+    if let Some(window) = app.get_webview_window("snip") {
+        let _ = window.set_position(tauri::PhysicalPosition::new(mx, my));
+        let _ = window.set_size(tauri::PhysicalSize::new(mw, mh));
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.emit("snip-started", ());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn start_snip(app: AppHandle) -> Result<(), String> {
+    open_snip(&app)
+}
+
+#[tauri::command]
+fn get_snip_info(state: State<'_, AppState>) -> Result<SnipInfo, String> {
+    let guard = state.snip.lock().unwrap();
+    let image = guard.as_ref().ok_or("No active snip")?;
+    let png = watcher::encode_png(image)?;
+    Ok(SnipInfo {
+        data_url: format!("data:image/png;base64,{}", STANDARD.encode(png)),
+        width: image.width(),
+        height: image.height(),
+    })
+}
+
+#[tauri::command]
+fn finish_snip(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    x: i64,
+    y: i64,
+    width: i64,
+    height: i64,
+) -> Result<Clip, String> {
+    let image = {
+        let mut guard = state.snip.lock().unwrap();
+        guard.take().ok_or("No active snip")?
+    };
+    if let Some(window) = app.get_webview_window("snip") {
+        let _ = window.hide();
+    }
+    let (iw, ih) = image.dimensions();
+    if iw == 0 || ih == 0 {
+        return Err("Empty screenshot".into());
+    }
+    let x = x.clamp(0, iw as i64 - 1) as u32;
+    let y = y.clamp(0, ih as i64 - 1) as u32;
+    let w = width.clamp(1, (iw - x) as i64) as u32;
+    let h = height.clamp(1, (ih - y) as i64) as u32;
+    if w < 4 || h < 4 {
+        return Err("Selection is too small".into());
+    }
+    let cropped = image::imageops::crop_imm(&image, x, y, w, h).to_image();
+    let png = watcher::encode_png(&cropped)?;
+    let raw = cropped.clone().into_raw();
+    let hash = format!("img:{}", watcher::sha256_hex(&raw));
+    let blob_name = format!("{}.png", watcher::sha256_hex(hash.as_bytes()));
+    let blob_path = state.blobs_dir.join(&blob_name);
+    let _ = std::fs::write(&blob_path, &png);
+    let thumb_data = watcher::thumbnail_data_url(&cropped);
+    let new = db::NewClip {
+        kind: "image".into(),
+        text: String::new(),
+        title: Some("Snip".into()),
+        description: None,
+        site_name: None,
+        thumbnail_url: None,
+        favicon_url: None,
+        html: None,
+        rtf: None,
+        files: Vec::new(),
+        blob_path: Some(blob_path.to_string_lossy().to_string()),
+        thumb_data,
+        image_width: Some(w as i64),
+        image_height: Some(h as i64),
+        source_app: Some("Snip".into()),
+        source_window: None,
+        tags: Vec::new(),
+        sensitive: false,
+        loading: false,
+        content_hash: hash.clone(),
+        size_bytes: png.len() as i64,
+    };
+    let (clip, _) = {
+        let conn = state.db.lock().unwrap();
+        db::insert_or_bump_clip(&conn, new)?
+    };
+    if let Ok(clipboard) = ClipboardContext::new() {
+        set_suppress(&state, hash);
+        let img_data = RustImageData::from_dynamic_image(image::DynamicImage::ImageRgba8(cropped));
+        if clipboard
+            .set(vec![ClipboardContent::Image(img_data)])
+            .is_err()
+        {
+            clear_suppress(&state);
+        }
+    }
+    prune_state(&state);
+    emit_changed(&app);
+    let _ = app.emit("snip-saved", ());
+    Ok(clip)
+}
+
+#[tauri::command]
+fn cancel_snip(app: AppHandle, state: State<'_, AppState>) {
+    *state.snip.lock().unwrap() = None;
+    if let Some(window) = app.get_webview_window("snip") {
+        let _ = window.hide();
+    }
 }
 
 #[tauri::command]
@@ -380,6 +580,151 @@ fn delete_snippet(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
         db::delete_snippet(&conn, &id)?;
     }
     emit_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<Workspace>, String> {
+    let conn = state.db.lock().unwrap();
+    db::list_workspaces(&conn)
+}
+
+#[tauri::command]
+fn save_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+) -> Result<Workspace, String> {
+    let res = {
+        let conn = state.db.lock().unwrap();
+        db::save_workspace(&conn, id, name)?
+    };
+    emit_changed(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn delete_workspace(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    {
+        let conn = state.db.lock().unwrap();
+        db::delete_workspace(&conn, &id)?;
+    }
+    emit_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn bulk_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    items: Vec<ImportItem>,
+    skip_duplicates: Option<bool>,
+    enrich_missing_metadata: Option<bool>,
+) -> Result<ImportResult, String> {
+    let skip = skip_duplicates.unwrap_or(true);
+    let enrich = enrich_missing_metadata.unwrap_or(true);
+    let outcome = {
+        let conn = state.db.lock().unwrap();
+        db::bulk_import(&conn, &items, skip, enrich)?
+    };
+    for (id, url) in &outcome.scheduled {
+        metadata::spawn_enrich(app.clone(), id.clone(), url.clone());
+    }
+    prune_state(&state);
+    emit_changed(&app);
+    Ok(ImportResult {
+        imported: outcome.imported,
+        skipped: outcome.skipped,
+        enriched: outcome.scheduled.len(),
+    })
+}
+
+#[tauri::command]
+fn save_export(app: AppHandle, filename: String, content: String) -> Result<String, String> {
+    let safe: String = filename
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let safe = if safe.trim().is_empty() {
+        "stash-export.txt".to_string()
+    } else {
+        safe
+    };
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(safe);
+    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn get_target_app(state: State<'_, AppState>) -> Option<TargetApp> {
+    let guard = state.previous_target.lock().unwrap();
+    guard.as_ref().map(|t| TargetApp {
+        app: t.app.clone(),
+        window: t.window.clone(),
+    })
+}
+
+#[tauri::command]
+fn ocr_available() -> bool {
+    ocr::available()
+}
+
+#[tauri::command]
+fn ocr_clip(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, String> {
+    let clip = {
+        let conn = state.db.lock().unwrap();
+        db::get_clip(&conn, &id)?
+    };
+    let Some(clip) = clip else {
+        return Err("Clip not found".into());
+    };
+    let Some(path) = clip.blob_path else {
+        return Err("Clip has no image".into());
+    };
+    if !ocr::available() {
+        return Err("Tesseract OCR is not installed or not on PATH".into());
+    }
+    let Some(text) = ocr::run_ocr(&path) else {
+        return Ok(None);
+    };
+    {
+        let conn = state.db.lock().unwrap();
+        db::set_ocr_text(&conn, &id, &text)?;
+    }
+    emit_changed(&app);
+    Ok(Some(text))
+}
+
+#[tauri::command]
+fn enrich_clip(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let clip = {
+        let conn = state.db.lock().unwrap();
+        db::get_clip(&conn, &id)?
+    };
+    let Some(clip) = clip else {
+        return Err("Clip not found".into());
+    };
+    if clip.kind != "link" {
+        return Err("Only links can be enriched".into());
+    }
+    metadata::spawn_enrich(app, id, clip.text);
     Ok(())
 }
 
@@ -481,8 +826,6 @@ fn position_panel(panel: &WebviewWindow) {
     let pw = size.width as f64;
     let ph = size.height as f64;
 
-    // Horizontally centered on the cursor; vertically below it unless that would
-    // overflow the monitor, in which case place it above.
     let mut x = cursor.x - pw / 2.0;
     let mut y = cursor.y + 18.0;
     if y + ph > my + mh - 10.0 {
@@ -516,7 +859,13 @@ fn position_panel(panel: &WebviewWindow) {
 fn show_panel_now(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
         let state = app.state::<AppState>();
-        *state.previous_window.lock().unwrap() = platform::foreground_hwnd();
+        let hwnd = platform::foreground_hwnd();
+        let (app_name, window_title) = platform::foreground_info();
+        *state.previous_target.lock().unwrap() = Some(PreviousTarget {
+            hwnd,
+            app: app_name,
+            window: window_title,
+        });
         position_panel(&panel);
         let _ = panel.show();
         let _ = panel.set_focus();
@@ -590,6 +939,12 @@ mod tests {
 }
 
 pub fn run() {
+    let snip_shortcut: Shortcut = "CommandOrControl+Shift+Alt+S"
+        .parse()
+        .expect("valid snip shortcut");
+    let snip_shortcut_handler = snip_shortcut;
+    let snip_shortcut_setup = snip_shortcut;
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
@@ -601,9 +956,15 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, _shortcut, event| {
+                .with_handler(move |app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        toggle_panel(app);
+                        if shortcut == &snip_shortcut_handler {
+                            if let Err(e) = open_snip(app) {
+                                eprintln!("[stash] snip failed: {e}");
+                            }
+                        } else {
+                            toggle_panel(app);
+                        }
                     }
                 })
                 .build(),
@@ -623,7 +984,8 @@ pub fn run() {
                 blobs_dir,
                 settings: Mutex::new(settings),
                 suppress_hash: Mutex::new(None),
-                previous_window: Mutex::new(None),
+                previous_target: Mutex::new(None),
+                snip: Mutex::new(None),
             });
 
             {
@@ -650,6 +1012,11 @@ pub fn run() {
                 }
             }
 
+            // Optional second global shortcut for Snip & Stash.
+            if let Err(e) = app.global_shortcut().register(snip_shortcut_setup) {
+                eprintln!("[stash] could not register snip shortcut: {e}");
+            }
+
             setup_tray(app)?;
 
             watcher::spawn_clipboard_watcher(app.handle().clone());
@@ -673,6 +1040,19 @@ pub fn run() {
             list_snippets,
             save_snippet,
             delete_snippet,
+            list_workspaces,
+            save_workspace,
+            delete_workspace,
+            bulk_import,
+            save_export,
+            get_target_app,
+            ocr_available,
+            ocr_clip,
+            enrich_clip,
+            start_snip,
+            get_snip_info,
+            finish_snip,
+            cancel_snip,
             get_settings,
             update_settings,
             get_autostart,

@@ -6,6 +6,7 @@ import {
   type Clip,
   type Settings,
   type Snippet,
+  type Workspace,
 } from "../lib/types";
 
 export interface ToastState {
@@ -44,13 +45,19 @@ export function useToast() {
 export function useStashData() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [snippets, setSnippets] = useState<Snippet[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
     try {
-      const [c, s] = await Promise.all([api.listClips(), api.listSnippets()]);
+      const [c, s, w] = await Promise.all([
+        api.listClips(),
+        api.listSnippets(),
+        api.listWorkspaces(),
+      ]);
       setClips(c);
       setSnippets(s);
+      setWorkspaces(w);
     } catch (err) {
       console.error("Failed to load Stash data", err);
     } finally {
@@ -66,7 +73,7 @@ export function useStashData() {
     return off;
   }, [reload]);
 
-  return { clips, snippets, loading, reload };
+  return { clips, snippets, workspaces, loading, reload };
 }
 
 export function useStashSettings() {

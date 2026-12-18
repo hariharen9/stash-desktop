@@ -14,6 +14,7 @@ import {
   Layers,
   Library,
   Pin,
+  Scissors,
   Search,
   Settings,
   Sparkles,
@@ -28,6 +29,7 @@ import {
   mockGetClipboard,
   onClipboardSkipped,
   onPanelShown,
+  onSnipSaved,
   openUrl,
   startWindowDrag,
 } from "../lib/api";
@@ -37,16 +39,21 @@ import {
   detectLanguage,
   detectLinkInfo,
   effectiveKind,
-  extractInlineTags,
   fallbackTitleFromUrl,
-  isUrl,
   normalizeUrl,
+  parseTableRows,
 } from "../lib/detect";
 import { formatDateTime, formatHotkey, timeAgo } from "../lib/format";
 import { filterClips, splitHighlight } from "../lib/search";
+import {
+  orderTransformsForTarget,
+  prefersPlainText,
+  smartPasteLabel,
+  targetAppLabel,
+} from "../lib/smartPaste";
 import { expandSnippet, snippetPreview } from "../lib/snippet";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
-import type { Clip, Snippet, ViewFilter } from "../lib/types";
+import type { Clip, Snippet, TargetApp, ViewFilter } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { ClipPreview } from "./ClipPreview";
 import { EmptyState, KindBadge, Kbd, TagPill, Toast } from "./ui";
@@ -62,6 +69,9 @@ const PANEL_FILTERS: Array<{ id: PanelFilter; label: string }> = [
   { id: "code", label: "Code" },
   { id: "color", label: "Colors" },
   { id: "text", label: "Notes" },
+  { id: "table", label: "Tables" },
+  { id: "files", label: "Files" },
+  { id: "snoozed", label: "Snoozed" },
   { id: "snippets", label: "Snippets" },
 ];
 
@@ -140,6 +150,38 @@ function ClipRowPreview({
         <span className="mono row-code-line">
           <Highlighted text={firstLine.slice(0, 110)} query={query} />
         </span>
+      </div>
+    );
+  }
+  if (kind === "table") {
+    const rows = parseTableRows(clip.text);
+    const cols = rows[0]?.length ?? 0;
+    return (
+      <div className="row-preview">
+        <span className="lang-pill" style={{ background: "#ffa94d" }}>
+          table
+        </span>
+        <span className="mono muted">
+          {Math.max(0, rows.length - 1)} rows × {cols} cols
+        </span>
+        <span className="row-link-title">
+          <Highlighted text={rows[0]?.join(" | ") ?? ""} query={query} />
+        </span>
+      </div>
+    );
+  }
+  if (kind === "files") {
+    const files = clip.files ?? [];
+    const first = files[0]?.split(/[\\/]/).pop() ?? "files";
+    return (
+      <div className="row-preview">
+        <span className="lang-pill" style={{ background: "#c0eb75" }}>
+          files
+        </span>
+        <span className="row-link-title">
+          <Highlighted text={first} query={query} />
+        </span>
+        {files.length > 1 && <span className="muted">+{files.length - 1} more</span>}
       </div>
     );
   }
@@ -261,6 +303,7 @@ export function QuickPanel({
   });
   const [tagInput, setTagInput] = useState("");
   const [transformId, setTransformId] = useState("");
+  const [targetApp, setTargetApp] = useState<TargetApp | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -314,8 +357,16 @@ export function QuickPanel({
   }, []);
 
   useEffect(() => {
+    const refreshTarget = () => {
+      void api
+        .getTargetApp()
+        .then(setTargetApp)
+        .catch(() => setTargetApp(null));
+    };
+    refreshTarget();
     const off = onPanelShown(() => {
       void reload();
+      refreshTarget();
       setQuery("");
       setFilter("all");
       setSelectedIndex(0);
@@ -330,7 +381,11 @@ export function QuickPanel({
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
-    return off;
+    const offSnip = onSnipSaved(() => showToast("Snip saved to clipboard & library ✓"));
+    return () => {
+      off();
+      offSnip();
+    };
   }, [showToast]);
 
   useEffect(() => {
@@ -344,22 +399,27 @@ export function QuickPanel({
     return suggestedTransforms(selectedClip.text, effectiveKind(selectedClip));
   }, [selectedClip]);
 
+  const orderedSuggestedTransforms = useMemo(
+    () => orderTransformsForTarget(transformsForClip, targetApp?.app),
+    [transformsForClip, targetApp?.app],
+  );
+
   const transformOptions = useMemo(() => {
-    const suggested = transformsForClip;
+    const suggested = orderedSuggestedTransforms;
     const suggestedIds = new Set(suggested.map((t) => t.id));
     return [
       ...suggested,
       ...TRANSFORMS.filter((t) => !suggestedIds.has(t.id)),
     ];
-  }, [transformsForClip]);
+  }, [orderedSuggestedTransforms]);
 
   useEffect(() => {
-    if (!selectedClip || selectedClip.kind === "image") {
+    if (!selectedClip || selectedClip.kind === "image" || selectedClip.kind === "files") {
       setTransformId("");
       return;
     }
-    setTransformId(transformsForClip[0]?.id ?? TRANSFORMS[0].id);
-  }, [selectedClip?.id, selectedClip?.kind]);
+    setTransformId(orderedSuggestedTransforms[0]?.id ?? TRANSFORMS[0].id);
+  }, [selectedClip?.id, selectedClip?.kind, targetApp?.app]);
 
   const transformedResult = useMemo(() => {
     if (!selectedClip || !transformId) return null;
@@ -397,13 +457,17 @@ export function QuickPanel({
           return;
         }
         if (!selectedClip) return;
-        await api.pasteClip(selectedClip.id, opts?.plain ?? false, auto);
+        const smartPlain = prefersPlainText(targetApp?.app);
+        const plain = Boolean(opts?.plain) || smartPlain;
+        await api.pasteClip(selectedClip.id, plain, auto);
         showToast(
           keepOpen || !isTauri()
             ? "Copied to clipboard ⧉"
             : auto
-              ? opts?.plain
-                ? "Pasted as plain text ✓"
+              ? plain
+                ? smartPlain && !opts?.plain
+                  ? `Pasted plain (smart for ${targetApp?.app}) ✓`
+                  : "Pasted as plain text ✓"
                 : "Pasted ✓"
               : "Copied — press Ctrl/Cmd+V",
         );
@@ -411,7 +475,7 @@ export function QuickPanel({
         showToast(err instanceof Error ? err.message : "Couldn't paste");
       }
     },
-    [selectedClip, selectedSnippet, settings.autoPaste, showToast],
+    [selectedClip, selectedSnippet, settings.autoPaste, showToast, targetApp?.app],
   );
 
   const handleCopySelected = useCallback(async () => {
@@ -665,11 +729,28 @@ export function QuickPanel({
       <div className="row gap-8">
         <span className="logo small">Stash</span>
         <span className="panel-sub">Quick Panel</span>
+        {targetApp?.app && (
+          <span className="target-chip" title={targetAppLabel(targetApp) ?? undefined}>
+            → {targetApp.app}
+          </span>
+        )}
       </div>
       <div className="row gap-6">
         <span className="hotkey-hint">
           <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
         </span>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
+          onClick={() =>
+            void api.startSnip().catch((err) => {
+              showToast(err instanceof Error ? err.message : "Couldn't start snip");
+            })
+          }
+        >
+          <Scissors size={15} />
+        </button>
         {!embedded && (
           <button
             type="button"
@@ -863,6 +944,15 @@ export function QuickPanel({
                 </button>
               </div>
 
+              {targetApp?.app && (
+                <div className="smart-paste-banner">
+                  {smartPasteLabel(targetApp) ?? `Pasting into ${targetApp.app}`}
+                  {prefersPlainText(targetApp.app) && (
+                    <span className="smart-badge">plain-first</span>
+                  )}
+                </div>
+              )}
+
               {selectedClip.title && selectedClip.kind !== "link" && (
                 <h2 className="preview-title">{selectedClip.title}</h2>
               )}
@@ -917,7 +1007,7 @@ export function QuickPanel({
                 )}
               </div>
 
-              {selectedClip.kind !== "image" && (
+              {selectedClip.kind !== "image" && selectedClip.kind !== "files" && (
                 <div className="transform-box">
                   <div className="row gap-6 wrap">
                     <Sparkles size={14} />

@@ -7,6 +7,7 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  ArrowUpDown,
   ArrowUpRight,
   Copy,
   HelpCircle,
@@ -14,6 +15,7 @@ import {
   Pin,
   Plus,
   RotateCcw,
+  Scissors,
   Search,
   Settings,
   Star,
@@ -29,6 +31,7 @@ import {
   openUrl,
   onClipboardSkipped,
   onPanelShown,
+  onSnipSaved,
 } from "../lib/api";
 import {
   cleanTag,
@@ -52,11 +55,13 @@ import {
   type Clip,
   type ClipPatch,
   type ViewFilter,
+  type Workspace,
 } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { ClipPreview } from "./ClipPreview";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
+import { ImportExportSheet } from "./ImportExportSheet";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
 import { SnippetsView } from "./SnippetsView";
@@ -92,6 +97,7 @@ function groupClips(
 function ClipCard({
   clip,
   query,
+  workspaceName,
   onOpen,
   onCopy,
   onPin,
@@ -104,6 +110,7 @@ function ClipCard({
 }: {
   clip: Clip;
   query: string;
+  workspaceName?: string;
   onOpen: () => void;
   onCopy: () => void;
   onPin: () => void;
@@ -116,6 +123,10 @@ function ClipCard({
 }) {
   const kind = effectiveKind(clip);
   const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
+  const snoozedFuture =
+    clip.snoozedUntil !== undefined && clip.snoozedUntil > Date.now();
+  const snoozeDue =
+    clip.snoozedUntil !== undefined && clip.snoozedUntil <= Date.now();
   return (
     <article
       className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}`}
@@ -135,6 +146,21 @@ function ClipCard({
         {clip.saved && (
           <span className="pill subtle" title="Saved in library">
             ★ saved
+          </span>
+        )}
+        {snoozedFuture && (
+          <span className="pill" style={{ background: "#d0bfff" }}>
+            ⏰ snoozed
+          </span>
+        )}
+        {snoozeDue && (
+          <span className="pill" style={{ background: "#ffd93d" }}>
+            ⏰ due
+          </span>
+        )}
+        {workspaceName && (
+          <span className="pill" style={{ background: "#c0eb75" }}>
+            ▣ {workspaceName}
           </span>
         )}
         <span className="sp" />
@@ -263,7 +289,7 @@ function ClipCard({
 }
 
 export function LibraryApp() {
-  const { clips, snippets, loading } = useStashData();
+  const { clips, snippets, workspaces, loading } = useStashData();
   const { settings, update: updateSettings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
 
@@ -271,6 +297,7 @@ export function LibraryApp() {
   const [specialView, setSpecialView] = useState<SpecialView>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("recent");
   const [layout, setLayout] = useState<"cards" | "table">("cards");
@@ -280,11 +307,25 @@ export function LibraryApp() {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [captureValue, setCaptureValue] = useState("");
   const [panelPreview, setPanelPreview] = useState(false);
+  const [workspaceModal, setWorkspaceModal] = useState<{
+    id: string | null;
+    name: string;
+  } | null>(null);
+  const [importExport, setImportExport] = useState<{
+    open: boolean;
+    tab: "import" | "export";
+  }>({ open: false, tab: "import" });
 
   const filteredClips = useMemo(
-    () => filterClips(clips, { filter, tag, source, query, sort }),
-    [clips, filter, tag, source, query, sort],
+    () => filterClips(clips, { filter, tag, source, workspace, query, sort }),
+    [clips, filter, tag, source, workspace, query, sort],
   );
+
+  const workspaceNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const w of workspaces) map.set(w.id, w.name);
+    return map;
+  }, [workspaces]);
 
   const groups = useMemo(
     () => groupClips(filteredClips, sort),
@@ -319,7 +360,13 @@ export function LibraryApp() {
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
-    return off;
+    const offSnip = onSnipSaved(() =>
+      showToast("Snip saved to clipboard & library ✓"),
+    );
+    return () => {
+      off();
+      offSnip();
+    };
   }, [showToast]);
 
   const updateClip = useCallback(
@@ -432,12 +479,14 @@ export function LibraryApp() {
     setFilter(f);
     setTag(null);
     setSource(null);
+    setWorkspace(null);
   };
 
   const selectTag = (t: string) => {
     setSpecialView(null);
     setFilter("all");
     setSource(null);
+    setWorkspace(null);
     setTag((cur) => (cur === t ? null : t));
   };
 
@@ -445,7 +494,50 @@ export function LibraryApp() {
     setSpecialView(null);
     setFilter("all");
     setTag(null);
+    setWorkspace(null);
     setSource((cur) => (cur === s ? null : s));
+  };
+
+  const selectWorkspace = (id: string) => {
+    setSpecialView(null);
+    setFilter("all");
+    setTag(null);
+    setSource(null);
+    setWorkspace((cur) => (cur === id ? null : id));
+  };
+
+  const saveWorkspaceModal = async () => {
+    if (!workspaceModal) return;
+    const name = workspaceModal.name.trim();
+    if (!name) {
+      showToast("Workspace name is required");
+      return;
+    }
+    try {
+      await api.saveWorkspace(workspaceModal.id, name);
+      showToast(workspaceModal.id ? "Workspace renamed" : `Workspace “${name}” created`);
+      setWorkspaceModal(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't save workspace");
+    }
+  };
+
+  const deleteWorkspace = (ws: Workspace) => {
+    setConfirmState({
+      title: `Delete workspace “${ws.name}”?`,
+      message:
+        "Clips in this workspace are kept — they just become unassigned.",
+      confirmLabel: "Delete workspace",
+      onConfirm: () => {
+        void api
+          .deleteWorkspace(ws.id)
+          .then(() => {
+            if (workspace === ws.id) setWorkspace(null);
+            showToast("Workspace deleted");
+          })
+          .catch(() => showToast("Couldn't delete workspace"));
+      },
+    });
   };
 
   const clearHistory = () => {
@@ -487,6 +579,7 @@ export function LibraryApp() {
 
   const activeFilterLabel =
     FILTER_LIST.find((f) => f.id === filter)?.label ?? "All clips";
+  const activeWorkspaceName = workspace ? workspaceNames.get(workspace) ?? "Workspace" : null;
 
   return (
     <div className="lib-shell">
@@ -506,7 +599,8 @@ export function LibraryApp() {
         <nav className="side-nav">
           {FILTER_LIST.map((f) => {
             const count = countForFilter(clips, f.id);
-            const active = specialView === null && filter === f.id && !tag && !source;
+            const active =
+              specialView === null && filter === f.id && !tag && !source && !workspace;
             return (
               <button
                 key={f.id}
@@ -576,12 +670,80 @@ export function LibraryApp() {
           </div>
         )}
 
+        <div className="side-sec">
+          <div className="side-sec-head">
+            <span>Workspaces</span>
+            <button
+              type="button"
+              className="side-add"
+              onClick={() => setWorkspaceModal({ id: null, name: "" })}
+              title="New workspace"
+            >
+              + New
+            </button>
+          </div>
+          <div className="side-tags">
+            {workspaces.map((w) => {
+              const count = clips.filter(
+                (c) => c.workspaceId === w.id && !c.trashedAt && !c.archived,
+              ).length;
+              return (
+                <div
+                  key={w.id}
+                  className={`side-ws-row${workspace === w.id ? " on" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className={`side-source${workspace === w.id ? " on" : ""}`}
+                    onClick={() => selectWorkspace(w.id)}
+                  >
+                    <span className="truncate">▣ {w.name}</span>
+                    <span className="side-count">{count}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="side-mini"
+                    title="Rename workspace"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setWorkspaceModal({ id: w.id, name: w.name });
+                    }}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    className="side-mini"
+                    title="Delete workspace"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteWorkspace(w);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+            {workspaces.length === 0 && (
+              <div className="mut small">No workspaces yet</div>
+            )}
+          </div>
+        </div>
+
         <div className="side-foot">
           <button type="button" className="btn tiny" onClick={() => setSettingsOpen(true)}>
             <Settings size={14} /> Settings
           </button>
           <button type="button" className="btn tiny" onClick={() => setHelpOpen(true)}>
             <HelpCircle size={14} /> Shortcuts
+          </button>
+          <button
+            type="button"
+            className="btn tiny"
+            onClick={() => setImportExport({ open: true, tab: "import" })}
+          >
+            <ArrowUpDown size={14} /> Import / Export
           </button>
         </div>
       </aside>
@@ -643,8 +805,28 @@ export function LibraryApp() {
           <button type="button" className="btn pri" onClick={openQuickPanel}>
             <Zap size={15} /> Quick Panel
           </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
+            onClick={() =>
+              void api.startSnip().catch((err) => {
+                showToast(err instanceof Error ? err.message : "Couldn't start snip");
+              })
+            }
+          >
+            <Scissors size={16} />
+          </button>
           <button type="button" className="icon-btn" onClick={cycleTheme} title="Cycle theme">
             <SunMoon size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setImportExport({ open: true, tab: "import" })}
+            title="Import & Export"
+          >
+            <ArrowUpDown size={16} />
           </button>
           <button
             type="button"
@@ -682,15 +864,26 @@ export function LibraryApp() {
               <div className="list-head">
                 <div className="row gap-8 wrap">
                   <h1 className="list-title">
-                    {tag
-                      ? `#${tag}`
-                      : source
-                        ? `◉ ${source}`
-                        : query
-                          ? `Search: “${query}”`
-                          : activeFilterLabel}
+                    {activeWorkspaceName
+                      ? `▣ ${activeWorkspaceName}`
+                      : tag
+                        ? `#${tag}`
+                        : source
+                          ? `◉ ${source}`
+                          : query
+                            ? `Search: “${query}”`
+                            : activeFilterLabel}
                   </h1>
                   <span className="count-badge">{filteredClips.length}</span>
+                  {activeWorkspaceName && (
+                    <button
+                      type="button"
+                      className="chip on"
+                      onClick={() => setWorkspace(null)}
+                    >
+                      ▣ {activeWorkspaceName} <X size={12} />
+                    </button>
+                  )}
                   {tag && (
                     <button type="button" className="chip on" onClick={() => setTag(null)}>
                       #{tag} <X size={12} />
@@ -854,6 +1047,11 @@ export function LibraryApp() {
                             key={clip.id}
                             clip={clip}
                             query={query}
+                            workspaceName={
+                              clip.workspaceId
+                                ? workspaceNames.get(clip.workspaceId)
+                                : undefined
+                            }
                             onOpen={() => setDetailId(clip.id)}
                             onCopy={() => void copyClip(clip)}
                             onPin={() =>
@@ -896,12 +1094,65 @@ export function LibraryApp() {
       {detailClip && (
         <DetailSheet
           clip={detailClip}
+          workspaces={workspaces}
           onClose={() => setDetailId(null)}
           onUpdate={updateClip}
           onTrash={(c) => void trashClip(c)}
           onRestore={(c) => void restoreClip(c)}
           onPurge={purgeClip}
           onToast={showToast}
+        />
+      )}
+
+      {workspaceModal && (
+        <Sheet
+          open
+          onClose={() => setWorkspaceModal(null)}
+          title={workspaceModal.id ? "Rename workspace" : "New workspace"}
+        >
+          <form
+            className="form-grid"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveWorkspaceModal();
+            }}
+          >
+            <label className="field-label">
+              Workspace name
+              <input
+                className="fld"
+                autoFocus
+                value={workspaceModal.name}
+                onChange={(e) =>
+                  setWorkspaceModal({ ...workspaceModal, name: e.target.value })
+                }
+                placeholder="e.g. Client A, House hunt, Thesis"
+              />
+            </label>
+            <div className="row gap-8">
+              <span className="sp" />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setWorkspaceModal(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn pri">
+                {workspaceModal.id ? "Save" : "Create workspace"}
+              </button>
+            </div>
+          </form>
+        </Sheet>
+      )}
+
+      {importExport.open && (
+        <ImportExportSheet
+          open
+          initialTab={importExport.tab}
+          clips={clips}
+          onToast={showToast}
+          onClose={() => setImportExport((cur) => ({ ...cur, open: false }))}
         />
       )}
 

@@ -1,24 +1,33 @@
-export type ClipKind = "text" | "link" | "image" | "code" | "color";
+export type ClipKind = "text" | "link" | "image" | "code" | "color" | "table" | "files";
 
 export interface Clip {
   id: string;
   kind: ClipKind;
   text: string;
   title?: string;
+  description?: string;
+  siteName?: string;
+  thumbnailUrl?: string;
+  faviconUrl?: string;
   html?: string;
+  rtf?: string;
+  files?: string[];
   blobPath?: string;
   thumbData?: string;
   imageWidth?: number;
   imageHeight?: number;
+  ocrText?: string;
   sourceApp?: string;
   sourceWindow?: string;
   tags: string[];
   note?: string;
   status?: string;
+  workspaceId?: string;
   pinned: boolean;
   saved: boolean;
   archived: boolean;
   sensitive: boolean;
+  loading?: boolean;
   useCount: number;
   createdAt: number;
   lastUsedAt: number;
@@ -40,6 +49,7 @@ export interface ClipPatch {
   sensitive?: boolean;
   snoozedUntil?: number;
   clearSnooze?: boolean;
+  workspaceId?: string;
 }
 
 export interface Snippet {
@@ -48,6 +58,48 @@ export interface Snippet {
   body: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DomainTagRule {
+  domain: string;
+  tag: string;
+}
+
+export interface KeywordTagRule {
+  keyword: string;
+  tag: string;
+}
+
+export interface ImportItem {
+  type: "text" | "link";
+  text: string;
+  url?: string;
+  title?: string;
+  description?: string;
+  siteName?: string;
+  tags: string[];
+  pinned?: boolean;
+  archived?: boolean;
+  read?: boolean;
+  createdAt?: number;
+}
+
+export interface ImportResult {
+  imported: number;
+  skipped: number;
+  enriched: number;
+}
+
+export interface TargetApp {
+  app?: string;
+  window?: string;
 }
 
 export interface Settings {
@@ -60,6 +112,10 @@ export interface Settings {
   autoPaste: boolean;
   hotkey: string;
   autoClearSensitive: boolean;
+  autoTagEnabled: boolean;
+  domainTagRules: DomainTagRule[];
+  keywordTagRules: KeywordTagRule[];
+  ocrEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -83,6 +139,10 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPaste: true,
   hotkey: "CmdOrCtrl+Shift+Space",
   autoClearSensitive: false,
+  autoTagEnabled: true,
+  domainTagRules: [],
+  keywordTagRules: [],
+  ocrEnabled: true,
 };
 
 export type ViewFilter =
@@ -90,11 +150,15 @@ export type ViewFilter =
   | "saved"
   | "pinned"
   | "history"
+  | "snoozed"
+  | "resurface"
   | "link"
   | "image"
   | "code"
   | "color"
   | "text"
+  | "table"
+  | "files"
   | "archived"
   | "trash"
   | "untagged";
@@ -110,11 +174,15 @@ export const FILTER_LIST: ReadonlyArray<{
   { id: "saved", label: "Saved", emoji: "★" },
   { id: "pinned", label: "Pinned", emoji: "📌" },
   { id: "history", label: "History" },
+  { id: "snoozed", label: "Snoozed", emoji: "⏰" },
+  { id: "resurface", label: "Resurface", emoji: "✨" },
   { id: "link", label: "Links", emoji: "🔗" },
   { id: "image", label: "Images", emoji: "🖼" },
   { id: "code", label: "Code", emoji: "⌘" },
   { id: "color", label: "Colors", emoji: "🎨" },
   { id: "text", label: "Notes", emoji: "✎" },
+  { id: "table", label: "Tables", emoji: "▦" },
+  { id: "files", label: "Files", emoji: "📁" },
   { id: "archived", label: "Archived", emoji: "📦" },
   { id: "trash", label: "Trash", emoji: "🗑" },
 ];

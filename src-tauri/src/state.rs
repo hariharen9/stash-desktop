@@ -1,8 +1,15 @@
 use crate::models::Settings;
+use image::RgbaImage;
 use rusqlite::Connection;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
+
+pub struct PreviousTarget {
+    pub hwnd: Option<isize>,
+    pub app: Option<String>,
+    pub window: Option<String>,
+}
 
 pub struct AppState {
     pub db: Mutex<Connection>,
@@ -12,6 +19,8 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     /// Hash of content we just wrote to the clipboard ourselves, plus when it was written.
     pub suppress_hash: Mutex<Option<(String, Instant)>>,
-    /// OS window handle that was focused before the Quick Panel was opened (Windows).
-    pub previous_window: Mutex<Option<isize>>,
+    /// The app/window that was focused before the Quick Panel was opened.
+    pub previous_target: Mutex<Option<PreviousTarget>>,
+    /// Screenshot waiting for a region selection in the Snip overlay.
+    pub snip: Mutex<Option<RgbaImage>>,
 }

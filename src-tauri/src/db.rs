@@ -1,14 +1,116 @@
-use crate::models::{Clip, ClipPatch, Settings, Snippet};
+use crate::models::{Clip, ClipPatch, ImportItem, Settings, Snippet, Workspace};
 use chrono::Utc;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 use std::path::Path;
 use uuid::Uuid;
 
-const CLIP_COLS: &str = "id, kind, text, title, html, blob_path, thumb_data, image_width, image_height, source_app, source_window, tags, note, status, pinned, saved, archived, sensitive, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes";
+const CLIP_COLS: &str = "id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes";
 
 pub fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> bool {
+    let Ok(mut stmt) = conn.prepare(&format!("PRAGMA table_info({table})")) else {
+        return false;
+    };
+    let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) else {
+        return false;
+    };
+    for r in rows.flatten() {
+        if r == column {
+            return true;
+        }
+    }
+    false
+}
+
+fn ensure_column(conn: &Connection, table: &str, column: &str, decl: &str) {
+    if !column_exists(conn, table, column) {
+        let _ = conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"),
+            [],
+        );
+    }
+}
+
+fn fts_table_exists(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='clips_fts'",
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .unwrap_or(0)
+        > 0
+}
+
+fn rebuild_fts(conn: &Connection) {
+    let mut rows_data: Vec<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    )> = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT id, text, COALESCE(title,''), tags, COALESCE(note,''), COALESCE(source_app,''), COALESCE(source_window,''), COALESCE(ocr_text,''), COALESCE(description,''), COALESCE(site_name,'') FROM clips",
+    ) {
+        if let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+                r.get::<_, String>(9)?,
+            ))
+        }) {
+            for r in rows.flatten() {
+                rows_data.push(r);
+            }
+        }
+    }
+    for row in rows_data {
+        let _ = conn.execute(
+            "INSERT INTO clips_fts(id, text, title, tags, note, source_app, source_window, ocr_text, description, site_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9],
+        );
+    }
+}
+
+fn ensure_fts(conn: &Connection) {
+    let existed = fts_table_exists(conn);
+    let needs_rebuild = if existed {
+        !column_exists(conn, "clips_fts", "ocr_text")
+            || !column_exists(conn, "clips_fts", "description")
+            || !column_exists(conn, "clips_fts", "site_name")
+    } else {
+        true
+    };
+    if !needs_rebuild {
+        return;
+    }
+    if existed {
+        let _ = conn.execute("DROP TABLE IF EXISTS clips_fts", []);
+    }
+    if conn
+        .execute_batch(
+            "CREATE VIRTUAL TABLE clips_fts USING fts5(id UNINDEXED, text, title, tags, note, source_app, source_window, ocr_text, description, site_name);",
+        )
+        .is_ok()
+    {
+        rebuild_fts(conn);
+    }
 }
 
 pub fn open_db(path: &Path) -> Result<Connection, String> {
@@ -22,20 +124,29 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             kind TEXT NOT NULL DEFAULT 'text',
             text TEXT NOT NULL DEFAULT '',
             title TEXT,
+            description TEXT,
+            site_name TEXT,
+            thumbnail_url TEXT,
+            favicon_url TEXT,
             html TEXT,
+            rtf TEXT,
+            files_json TEXT,
             blob_path TEXT,
             thumb_data TEXT,
             image_width INTEGER,
             image_height INTEGER,
+            ocr_text TEXT,
             source_app TEXT,
             source_window TEXT,
             tags TEXT NOT NULL DEFAULT '[]',
             note TEXT,
             status TEXT,
+            workspace_id TEXT,
             pinned INTEGER NOT NULL DEFAULT 0,
             saved INTEGER NOT NULL DEFAULT 0,
             archived INTEGER NOT NULL DEFAULT 0,
             sensitive INTEGER NOT NULL DEFAULT 0,
+            loading INTEGER NOT NULL DEFAULT 0,
             use_count INTEGER NOT NULL DEFAULT 1,
             created_at INTEGER NOT NULL,
             last_used_at INTEGER NOT NULL,
@@ -54,6 +165,12 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS workspaces (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -62,42 +179,64 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
     )
     .map_err(|e| format!("init schema: {e}"))?;
 
+    // Migrations for databases created by earlier versions.
+    ensure_column(&conn, "clips", "description", "TEXT");
+    ensure_column(&conn, "clips", "site_name", "TEXT");
+    ensure_column(&conn, "clips", "thumbnail_url", "TEXT");
+    ensure_column(&conn, "clips", "favicon_url", "TEXT");
+    ensure_column(&conn, "clips", "rtf", "TEXT");
+    ensure_column(&conn, "clips", "files_json", "TEXT");
+    ensure_column(&conn, "clips", "ocr_text", "TEXT");
+    ensure_column(&conn, "clips", "workspace_id", "TEXT");
+    ensure_column(&conn, "clips", "loading", "INTEGER NOT NULL DEFAULT 0");
+
     // FTS5 is available in bundled SQLite; if not, search falls back to LIKE.
-    let _ = conn.execute_batch(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS clips_fts USING fts5(id UNINDEXED, text, title, tags, note, source_app, source_window);",
-    );
+    ensure_fts(&conn);
     Ok(conn)
 }
 
 fn row_to_clip(row: &Row<'_>) -> rusqlite::Result<Clip> {
-    let tags_json: String = row.get(11)?;
+    let tags_json: String = row.get(18)?;
     let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+    let files_json: Option<String> = row.get(10)?;
+    let files: Vec<String> = files_json
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     Ok(Clip {
         id: row.get(0)?,
         kind: row.get(1)?,
         text: row.get(2)?,
         title: row.get(3)?,
-        html: row.get(4)?,
-        blob_path: row.get(5)?,
-        thumb_data: row.get(6)?,
-        image_width: row.get(7)?,
-        image_height: row.get(8)?,
-        source_app: row.get(9)?,
-        source_window: row.get(10)?,
+        description: row.get(4)?,
+        site_name: row.get(5)?,
+        thumbnail_url: row.get(6)?,
+        favicon_url: row.get(7)?,
+        html: row.get(8)?,
+        rtf: row.get(9)?,
+        files,
+        blob_path: row.get(11)?,
+        thumb_data: row.get(12)?,
+        image_width: row.get(13)?,
+        image_height: row.get(14)?,
+        ocr_text: row.get(15)?,
+        source_app: row.get(16)?,
+        source_window: row.get(17)?,
         tags,
-        note: row.get(12)?,
-        status: row.get(13)?,
-        pinned: row.get::<_, i64>(14)? != 0,
-        saved: row.get::<_, i64>(15)? != 0,
-        archived: row.get::<_, i64>(16)? != 0,
-        sensitive: row.get::<_, i64>(17)? != 0,
-        use_count: row.get(18)?,
-        created_at: row.get(19)?,
-        last_used_at: row.get(20)?,
-        trashed_at: row.get(21)?,
-        snoozed_until: row.get(22)?,
-        content_hash: row.get(23)?,
-        size_bytes: row.get(24)?,
+        note: row.get(19)?,
+        status: row.get(20)?,
+        workspace_id: row.get(21)?,
+        pinned: row.get::<_, i64>(22)? != 0,
+        saved: row.get::<_, i64>(23)? != 0,
+        archived: row.get::<_, i64>(24)? != 0,
+        sensitive: row.get::<_, i64>(25)? != 0,
+        loading: row.get::<_, i64>(26)? != 0,
+        use_count: row.get(27)?,
+        created_at: row.get(28)?,
+        last_used_at: row.get(29)?,
+        trashed_at: row.get(30)?,
+        snoozed_until: row.get(31)?,
+        content_hash: row.get(32)?,
+        size_bytes: row.get(33)?,
     })
 }
 
@@ -108,7 +247,7 @@ fn fts_delete(conn: &Connection, id: &str) {
 fn fts_upsert(conn: &Connection, clip: &Clip) {
     let _ = conn.execute("DELETE FROM clips_fts WHERE id = ?1", params![clip.id]);
     let _ = conn.execute(
-        "INSERT INTO clips_fts(id, text, title, tags, note, source_app, source_window) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO clips_fts(id, text, title, tags, note, source_app, source_window, ocr_text, description, site_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             clip.id,
             clip.text,
@@ -117,6 +256,9 @@ fn fts_upsert(conn: &Connection, clip: &Clip) {
             clip.note.clone().unwrap_or_default(),
             clip.source_app.clone().unwrap_or_default(),
             clip.source_window.clone().unwrap_or_default(),
+            clip.ocr_text.clone().unwrap_or_default(),
+            clip.description.clone().unwrap_or_default(),
+            clip.site_name.clone().unwrap_or_default(),
         ],
     );
 }
@@ -125,14 +267,22 @@ pub struct NewClip {
     pub kind: String,
     pub text: String,
     pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub favicon_url: Option<String>,
     pub html: Option<String>,
+    pub rtf: Option<String>,
+    pub files: Vec<String>,
     pub blob_path: Option<String>,
     pub thumb_data: Option<String>,
     pub image_width: Option<i64>,
     pub image_height: Option<i64>,
     pub source_app: Option<String>,
     pub source_window: Option<String>,
+    pub tags: Vec<String>,
     pub sensitive: bool,
+    pub loading: bool,
     pub content_hash: String,
     pub size_bytes: i64,
 }
@@ -157,26 +307,45 @@ pub fn insert_or_bump_clip(conn: &Connection, new: NewClip) -> Result<(Clip, boo
         if new.source_window.is_some() {
             clip.source_window = new.source_window;
         }
-        conn.execute(
-            "UPDATE clips SET use_count = ?1, last_used_at = ?2, source_app = ?3, source_window = ?4 WHERE id = ?5",
-            params![clip.use_count, clip.last_used_at, clip.source_app, clip.source_window, clip.id],
-        )
-        .map_err(|e| e.to_string())?;
+        if clip.html.is_none() && new.html.is_some() {
+            clip.html = new.html;
+        }
+        if clip.rtf.is_none() && new.rtf.is_some() {
+            clip.rtf = new.rtf;
+        }
+        if clip.files.is_empty() && !new.files.is_empty() {
+            clip.files = new.files;
+        }
+        if clip.title.is_none() && new.title.is_some() {
+            clip.title = new.title;
+        }
+        write_clip_row(conn, &clip)?;
         fts_upsert(conn, &clip);
         return Ok((clip, true));
     }
 
     let id = Uuid::new_v4().to_string();
-    let tags = Vec::<String>::new();
+    let tags = clean_tags(new.tags);
+    let files_json = if new.files.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&new.files).unwrap_or_else(|_| "[]".into()))
+    };
     conn.execute(
-        "INSERT INTO clips (id, kind, text, title, html, blob_path, thumb_data, image_width, image_height, source_app, source_window, tags, note, status, pinned, saved, archived, sensitive, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, NULL, 0, 0, 0, ?13, 1, ?14, ?14, NULL, NULL, ?15, ?16)",
+        "INSERT INTO clips (id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, NULL, ?16, ?17, ?18, NULL, NULL, NULL, 0, 0, 0, ?19, ?20, 1, ?21, ?21, NULL, NULL, ?22, ?23)",
         params![
             id,
             new.kind,
             new.text,
             new.title,
+            new.description,
+            new.site_name,
+            new.thumbnail_url,
+            new.favicon_url,
             new.html,
+            new.rtf,
+            files_json,
             new.blob_path,
             new.thumb_data,
             new.image_width,
@@ -185,6 +354,7 @@ pub fn insert_or_bump_clip(conn: &Connection, new: NewClip) -> Result<(Clip, boo
             new.source_window,
             serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into()),
             if new.sensitive { 1 } else { 0 },
+            if new.loading { 1 } else { 0 },
             now,
             new.content_hash,
             new.size_bytes,
@@ -237,7 +407,7 @@ pub fn list_clips(
                     conds.push("snoozed_until > ?".into());
                     vals.push(SqlValue::Integer(now));
                 }
-                "link" | "image" | "code" | "color" | "text" => {
+                "link" | "image" | "code" | "color" | "text" | "table" | "files" => {
                     conds.push("kind = ?".into());
                     vals.push(SqlValue::Text(filter.to_string()));
                 }
@@ -289,7 +459,7 @@ pub fn list_clips(
         }
         // Fallback: LIKE search
         for term in q.split_whitespace() {
-            conds.push("(text || ' ' || COALESCE(title,'') || ' ' || tags || ' ' || COALESCE(note,'') || ' ' || COALESCE(source_app,'') || ' ' || COALESCE(source_window,'')) LIKE ?".into());
+            conds.push("(text || ' ' || COALESCE(title,'') || ' ' || tags || ' ' || COALESCE(note,'') || ' ' || COALESCE(source_app,'') || ' ' || COALESCE(source_window,'') || ' ' || COALESCE(ocr_text,'') || ' ' || COALESCE(description,'') || ' ' || COALESCE(site_name,'')) LIKE ?".into());
             vals.push(SqlValue::Text(format!("%{}%", term)));
         }
     }
@@ -310,7 +480,7 @@ pub fn list_clips(
     Ok(out)
 }
 
-fn clean_tags(tags: Vec<String>) -> Vec<String> {
+pub fn clean_tags(tags: Vec<String>) -> Vec<String> {
     let mut out = Vec::new();
     for t in tags {
         let c = t.trim().trim_start_matches('#').to_lowercase();
@@ -319,6 +489,55 @@ fn clean_tags(tags: Vec<String>) -> Vec<String> {
         }
     }
     out
+}
+
+fn write_clip_row(conn: &Connection, clip: &Clip) -> Result<(), String> {
+    let files_json = if clip.files.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&clip.files).unwrap_or_else(|_| "[]".into()))
+    };
+    conn.execute(
+        "UPDATE clips SET kind = ?1, text = ?2, title = ?3, description = ?4, site_name = ?5, thumbnail_url = ?6, favicon_url = ?7, html = ?8, rtf = ?9, files_json = ?10, blob_path = ?11, thumb_data = ?12, image_width = ?13, image_height = ?14, ocr_text = ?15, source_app = ?16, source_window = ?17, tags = ?18, note = ?19, status = ?20, workspace_id = ?21, pinned = ?22, saved = ?23, archived = ?24, sensitive = ?25, loading = ?26, use_count = ?27, created_at = ?28, last_used_at = ?29, trashed_at = ?30, snoozed_until = ?31, content_hash = ?32, size_bytes = ?33 WHERE id = ?34",
+        params![
+            clip.kind,
+            clip.text,
+            clip.title,
+            clip.description,
+            clip.site_name,
+            clip.thumbnail_url,
+            clip.favicon_url,
+            clip.html,
+            clip.rtf,
+            files_json,
+            clip.blob_path,
+            clip.thumb_data,
+            clip.image_width,
+            clip.image_height,
+            clip.ocr_text,
+            clip.source_app,
+            clip.source_window,
+            serde_json::to_string(&clip.tags).unwrap_or_else(|_| "[]".into()),
+            clip.note,
+            clip.status,
+            clip.workspace_id,
+            if clip.pinned { 1 } else { 0 },
+            if clip.saved { 1 } else { 0 },
+            if clip.archived { 1 } else { 0 },
+            if clip.sensitive { 1 } else { 0 },
+            if clip.loading { 1 } else { 0 },
+            clip.use_count,
+            clip.created_at,
+            clip.last_used_at,
+            clip.trashed_at,
+            clip.snoozed_until,
+            clip.content_hash,
+            clip.size_bytes,
+            clip.id,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn update_clip(conn: &Connection, id: &str, patch: ClipPatch) -> Result<Option<Clip>, String> {
@@ -371,38 +590,60 @@ pub fn update_clip(conn: &Connection, id: &str, patch: ClipPatch) -> Result<Opti
     if patch.clear_snooze.unwrap_or(false) {
         clip.snoozed_until = None;
     }
+    if let Some(ws) = patch.workspace_id {
+        clip.workspace_id = if ws.trim().is_empty() { None } else { Some(ws) };
+    }
 
-    conn.execute(
-        "UPDATE clips SET kind = ?1, text = ?2, title = ?3, html = ?4, blob_path = ?5, thumb_data = ?6, image_width = ?7, image_height = ?8, source_app = ?9, source_window = ?10, tags = ?11, note = ?12, status = ?13, pinned = ?14, saved = ?15, archived = ?16, sensitive = ?17, use_count = ?18, created_at = ?19, last_used_at = ?20, trashed_at = ?21, snoozed_until = ?22, content_hash = ?23, size_bytes = ?24 WHERE id = ?25",
-        params![
-            clip.kind,
-            clip.text,
-            clip.title,
-            clip.html,
-            clip.blob_path,
-            clip.thumb_data,
-            clip.image_width,
-            clip.image_height,
-            clip.source_app,
-            clip.source_window,
-            serde_json::to_string(&clip.tags).unwrap_or_else(|_| "[]".into()),
-            clip.note,
-            clip.status,
-            if clip.pinned { 1 } else { 0 },
-            if clip.saved { 1 } else { 0 },
-            if clip.archived { 1 } else { 0 },
-            if clip.sensitive { 1 } else { 0 },
-            clip.use_count,
-            clip.created_at,
-            clip.last_used_at,
-            clip.trashed_at,
-            clip.snoozed_until,
-            clip.content_hash,
-            clip.size_bytes,
-            clip.id,
-        ],
-    )
-    .map_err(|e| e.to_string())?;
+    write_clip_row(conn, &clip)?;
+    fts_upsert(conn, &clip);
+    Ok(Some(clip))
+}
+
+pub fn apply_metadata(
+    conn: &Connection,
+    id: &str,
+    title: Option<String>,
+    description: Option<String>,
+    site_name: Option<String>,
+    thumbnail_url: Option<String>,
+    favicon_url: Option<String>,
+) -> Result<Option<Clip>, String> {
+    let Some(mut clip) = get_clip(conn, id)? else {
+        return Ok(None);
+    };
+    if let Some(t) = title {
+        if !t.trim().is_empty() {
+            clip.title = Some(t);
+        }
+    }
+    if description.is_some() {
+        clip.description = description;
+    }
+    if site_name.is_some() {
+        clip.site_name = site_name;
+    }
+    if thumbnail_url.is_some() {
+        clip.thumbnail_url = thumbnail_url;
+    }
+    if favicon_url.is_some() {
+        clip.favicon_url = favicon_url;
+    }
+    clip.loading = false;
+    write_clip_row(conn, &clip)?;
+    fts_upsert(conn, &clip);
+    Ok(Some(clip))
+}
+
+pub fn set_ocr_text(conn: &Connection, id: &str, text: &str) -> Result<Option<Clip>, String> {
+    let Some(mut clip) = get_clip(conn, id)? else {
+        return Ok(None);
+    };
+    clip.ocr_text = if text.trim().is_empty() {
+        None
+    } else {
+        Some(text.trim().to_string())
+    };
+    write_clip_row(conn, &clip)?;
     fts_upsert(conn, &clip);
     Ok(Some(clip))
 }
@@ -604,6 +845,192 @@ pub fn blob_ref_count(conn: &Connection, blob_path: &str) -> i64 {
     .unwrap_or(0)
 }
 
+// ---------- Bulk import ----------
+
+pub struct BulkImportOutcome {
+    pub imported: usize,
+    pub skipped: usize,
+    pub scheduled: Vec<(String, String)>,
+}
+
+pub fn bulk_import(
+    conn: &Connection,
+    items: &[ImportItem],
+    skip_duplicates: bool,
+    enrich_missing_metadata: bool,
+) -> Result<BulkImportOutcome, String> {
+    let existing_docs: Vec<(String, Option<String>)> = {
+        let mut stmt = conn
+            .prepare("SELECT id, text FROM clips WHERE kind = 'link'")
+            .map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in mapped {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+    let _ = existing_docs;
+    let existing_urls: Vec<String> = {
+        let mut stmt = conn
+            .prepare("SELECT text FROM clips WHERE kind = 'link'")
+            .map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in mapped {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+    let mut seen_urls: std::collections::HashSet<String> = existing_urls.into_iter().collect();
+    let now = now_ms();
+    let mut imported = 0usize;
+    let mut skipped = 0usize;
+    let mut scheduled: Vec<(String, String)> = Vec::new();
+
+    for entry in items {
+        let raw_url = entry
+            .url
+            .as_deref()
+            .map(|u| u.trim())
+            .filter(|u| !u.is_empty());
+        let is_link = entry.kind == "link" || raw_url.is_some();
+        if is_link {
+            let Some(url) = raw_url else {
+                skipped += 1;
+                continue;
+            };
+            if seen_urls.contains(url) {
+                if skip_duplicates {
+                    skipped += 1;
+                    continue;
+                }
+            } else {
+                seen_urls.insert(url.to_string());
+            }
+            let clean_tags = clean_tags(entry.tags.clone());
+            let note = {
+                let t = entry.text.trim();
+                if t.is_empty() || t == url {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
+            };
+            let title = entry.title.clone().filter(|t| !t.trim().is_empty());
+            let needs_meta = enrich_missing_metadata && title.is_none();
+            let search_text = make_search_text(
+                url,
+                title.as_deref(),
+                entry.description.as_deref(),
+                entry.site_name.as_deref(),
+                &clean_tags,
+            );
+            let id = Uuid::new_v4().to_string();
+            let created_at = entry.created_at.unwrap_or(now);
+            conn.execute(
+                "INSERT INTO clips (id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes)
+                 VALUES (?1, 'link', ?2, ?3, ?4, ?5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Import', NULL, ?6, ?7, NULL, NULL, ?8, 0, ?9, 0, ?10, 1, ?11, ?11, NULL, NULL, ?12, ?13)",
+                params![
+                    id,
+                    url,
+                    title,
+                    entry.description,
+                    entry.site_name,
+                    serde_json::to_string(&clean_tags).unwrap_or_else(|_| "[]".into()),
+                    note,
+                    if entry.pinned.unwrap_or(false) { 1 } else { 0 },
+                    if entry.archived.unwrap_or(false) { 1 } else { 0 },
+                    if needs_meta { 1 } else { 0 },
+                    created_at,
+                    format!("txt:{}", crate::watcher::sha256_hex(url.as_bytes())),
+                    url.len() as i64,
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            // Keep searchText column populated.
+            conn.execute("UPDATE clips SET text = ?1 WHERE id = ?2", params![url, id])
+                .map_err(|e| e.to_string())?;
+            let _ = search_text;
+            if let Some(clip) = get_clip(conn, &id)? {
+                fts_upsert(conn, &clip);
+            }
+            if needs_meta {
+                scheduled.push((id, url.to_string()));
+            }
+            imported += 1;
+        } else {
+            let text = entry.text.clone();
+            if text.trim().is_empty() {
+                skipped += 1;
+                continue;
+            }
+            let clean_tags = clean_tags(entry.tags.clone());
+            let title = entry.title.clone().filter(|t| !t.trim().is_empty());
+            let id = Uuid::new_v4().to_string();
+            let created_at = entry.created_at.unwrap_or(now);
+            let search_text = make_search_text(
+                &text,
+                title.as_deref(),
+                entry.description.as_deref(),
+                None,
+                &clean_tags,
+            );
+            conn.execute(
+                "INSERT INTO clips (id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes)
+                 VALUES (?1, 'text', ?2, ?3, ?4, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Import', NULL, ?5, NULL, NULL, NULL, ?6, 0, ?7, 0, 0, 1, ?8, ?8, NULL, NULL, ?9, ?10)",
+                params![
+                    id,
+                    text,
+                    title,
+                    entry.description,
+                    serde_json::to_string(&clean_tags).unwrap_or_else(|_| "[]".into()),
+                    if entry.pinned.unwrap_or(false) { 1 } else { 0 },
+                    if entry.archived.unwrap_or(false) { 1 } else { 0 },
+                    created_at,
+                    format!("txt:{}", crate::watcher::sha256_hex(text.as_bytes())),
+                    text.len() as i64,
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            let _ = search_text;
+            if let Some(clip) = get_clip(conn, &id)? {
+                fts_upsert(conn, &clip);
+            }
+            imported += 1;
+        }
+    }
+
+    Ok(BulkImportOutcome {
+        imported,
+        skipped,
+        scheduled,
+    })
+}
+
+fn make_search_text(
+    text: &str,
+    title: Option<&str>,
+    description: Option<&str>,
+    site_name: Option<&str>,
+    tags: &[String],
+) -> String {
+    [
+        text,
+        title.unwrap_or(""),
+        description.unwrap_or(""),
+        site_name.unwrap_or(""),
+        &tags.join(" "),
+    ]
+    .join(" ")
+}
+
 // ---------- Snippets ----------
 
 pub fn list_snippets(conn: &Connection) -> Result<Vec<Snippet>, String> {
@@ -680,6 +1107,85 @@ pub fn delete_snippet(conn: &Connection, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- Workspaces ----------
+
+pub fn list_workspaces(conn: &Connection) -> Result<Vec<Workspace>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, name, created_at, updated_at FROM workspaces ORDER BY created_at ASC")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(Workspace {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                created_at: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(|e| e.to_string())?);
+    }
+    Ok(out)
+}
+
+pub fn save_workspace(
+    conn: &Connection,
+    id: Option<String>,
+    name: String,
+) -> Result<Workspace, String> {
+    let clean = name.trim().to_string();
+    if clean.is_empty() {
+        return Err("Workspace name is required".into());
+    }
+    let now = now_ms();
+    if let Some(existing_id) = id {
+        conn.execute(
+            "UPDATE workspaces SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![clean, now, existing_id],
+        )
+        .map_err(|e| e.to_string())?;
+        return conn
+            .query_row(
+                "SELECT id, name, created_at, updated_at FROM workspaces WHERE id = ?1",
+                params![existing_id],
+                |r| {
+                    Ok(Workspace {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        created_at: r.get(2)?,
+                        updated_at: r.get(3)?,
+                    })
+                },
+            )
+            .map_err(|e| e.to_string());
+    }
+    let new_id = Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO workspaces (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+        params![new_id, clean, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(Workspace {
+        id: new_id,
+        name: clean,
+        created_at: now,
+        updated_at: now,
+    })
+}
+
+pub fn delete_workspace(conn: &Connection, id: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE clips SET workspace_id = NULL WHERE workspace_id = ?1",
+        params![id],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM workspaces WHERE id = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 // ---------- Settings ----------
 
 pub fn get_settings(conn: &Connection) -> Settings {
@@ -718,14 +1224,22 @@ mod tests {
             kind: kind.into(),
             text: text.into(),
             title: None,
+            description: None,
+            site_name: None,
+            thumbnail_url: None,
+            favicon_url: None,
             html: None,
+            rtf: None,
+            files: Vec::new(),
             blob_path: None,
             thumb_data: None,
             image_width: None,
             image_height: None,
             source_app: Some("TestApp".into()),
             source_window: Some("Test Window".into()),
+            tags: Vec::new(),
             sensitive: false,
+            loading: false,
             content_hash: hash.into(),
             size_bytes: text.len() as i64,
         }
@@ -878,8 +1392,6 @@ mod tests {
         )
         .unwrap();
 
-        // Limit 2 applies only to unsaved, unpinned clips: "old" and "new" are the
-        // only candidates, so nothing is deleted until limit drops to 1.
         let _ = enforce_history_limit(&conn, 2).unwrap();
         let ids_after_two: Vec<String> = list_clips(&conn, Some("all"), None, None)
             .unwrap()
@@ -940,5 +1452,101 @@ mod tests {
         assert!(ids.contains(&new_clip.id));
         assert!(!ids.contains(&old_clip.id));
         assert!(ids.contains(&saved_clip.id));
+    }
+
+    #[test]
+    fn metadata_ocr_and_workspaces() {
+        let conn = memory_db();
+        let (clip, _) = insert_or_bump_clip(
+            &conn,
+            sample("https://example.com/article", "link", "txt:link"),
+        )
+        .unwrap();
+        let updated = apply_metadata(
+            &conn,
+            &clip.id,
+            Some("Example title".into()),
+            Some("Example description".into()),
+            Some("example.com".into()),
+            Some("https://example.com/thumb.png".into()),
+            Some("https://example.com/favicon.ico".into()),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(updated.title.as_deref(), Some("Example title"));
+        assert_eq!(updated.description.as_deref(), Some("Example description"));
+        assert_eq!(updated.site_name.as_deref(), Some("example.com"));
+        assert!(!updated.loading);
+        let hits = list_clips(&conn, Some("all"), None, Some("description")).unwrap();
+        assert_eq!(hits.len(), 1);
+
+        set_ocr_text(&conn, &clip.id, "Invoice total 42 dollars").unwrap();
+        let hits = list_clips(&conn, Some("all"), None, Some("invoice")).unwrap();
+        assert_eq!(hits.len(), 1);
+
+        let ws = save_workspace(&conn, None, "Client A".into()).unwrap();
+        let list = list_workspaces(&conn).unwrap();
+        assert_eq!(list.len(), 1);
+        update_clip(
+            &conn,
+            &clip.id,
+            ClipPatch {
+                workspace_id: Some(ws.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let c = get_clip(&conn, &clip.id).unwrap().unwrap();
+        assert_eq!(c.workspace_id.as_deref(), Some(ws.id.as_str()));
+        delete_workspace(&conn, &ws.id).unwrap();
+        let c = get_clip(&conn, &clip.id).unwrap().unwrap();
+        assert!(c.workspace_id.is_none());
+    }
+
+    #[test]
+    fn bulk_import_skips_duplicate_urls_and_imports_notes() {
+        let conn = memory_db();
+        let items = vec![
+            ImportItem {
+                kind: "link".into(),
+                text: "my note".into(),
+                url: Some("https://example.com/a".into()),
+                title: Some("Example A".into()),
+                description: Some("Desc".into()),
+                site_name: Some("example.com".into()),
+                tags: vec!["#Dev".into(), "Reading".into()],
+                pinned: Some(true),
+                archived: None,
+                read: None,
+                created_at: Some(1000),
+            },
+            ImportItem {
+                kind: "text".into(),
+                text: "Just a note".into(),
+                url: None,
+                title: None,
+                description: None,
+                site_name: None,
+                tags: vec!["ideas".into()],
+                pinned: None,
+                archived: None,
+                read: None,
+                created_at: Some(2000),
+            },
+        ];
+        let out = bulk_import(&conn, &items, true, false).unwrap();
+        assert_eq!(out.imported, 2);
+        assert_eq!(out.skipped, 0);
+        let clips = list_clips(&conn, Some("all"), None, None).unwrap();
+        assert_eq!(clips.len(), 2);
+        let link = clips.iter().find(|c| c.kind == "link").unwrap();
+        assert_eq!(link.text, "https://example.com/a");
+        assert_eq!(link.note.as_deref(), Some("my note"));
+        assert_eq!(link.tags, vec!["dev", "reading"]);
+        assert!(link.pinned);
+
+        let out2 = bulk_import(&conn, &items, true, false).unwrap();
+        assert_eq!(out2.imported, 1);
+        assert_eq!(out2.skipped, 1);
     }
 }

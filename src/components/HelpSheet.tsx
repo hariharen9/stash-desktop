@@ -18,6 +18,10 @@ export function HelpSheet({
               <span>Open the Quick Panel from anywhere</span>
             </li>
             <li>
+              <Kbd>Ctrl/⌘</Kbd> <Kbd>Shift</Kbd> <Kbd>Alt</Kbd> <Kbd>S</Kbd>
+              <span>Snip & Stash — drag a screen region into clipboard + library</span>
+            </li>
+            <li>
               <Kbd>Ctrl/⌘</Kbd> <Kbd>V</Kbd>
               <span>Copy anything — Stash records it automatically</span>
             </li>
@@ -67,10 +71,12 @@ export function HelpSheet({
         <section>
           <div className="set-sec-ttl">What Stash captures</div>
           <ul className="help-bullets">
-            <li>Plain text, notes, checklists, URLs, colors, code, JSON, tables</li>
-            <li>Images and screenshots (with previews)</li>
-            <li>Source app + window title for context</li>
-            <li>Duplicates collapse into one clip with a usage counter</li>
+            <li>Text, notes, checklists, links, colors, code, JSON, spreadsheets/tables, files &amp; folders</li>
+            <li>Rich HTML/RTF formatting for rich paste; Shift+Enter pastes plain</li>
+            <li>Images and screenshots — OCR text is indexed for search when Tesseract is installed</li>
+            <li>Smart Paste adapts to the target app (plain text for terminals/editors/sheets)</li>
+            <li>Links enrich automatically with OG/YouTube/GitHub/npm/PyPI/HN/Wikipedia previews</li>
+            <li>Source app + window title for context; duplicates collapse with a usage counter</li>
             <li>Passwords / API keys are masked and password managers ignored</li>
           </ul>
         </section>
@@ -82,8 +88,8 @@ export function HelpSheet({
               your permanent lake.
             </li>
             <li>Promote any clip with ★ Save — history cleanup never touches it.</li>
-            <li>Add tags, notes, statuses, and transforms to turn clips into knowledge.</li>
-            <li>Snippets expand placeholders like {"{{date}}"} and {"{{uuid}}"} at paste time.</li>
+            <li>Organize with tags, notes, statuses, workspaces, snooze/resurface, and transforms.</li>
+            <li>Auto-tag rules (domain / keyword), import/export, and Snippets with placeholders.</li>
           </ul>
         </section>
       </div>

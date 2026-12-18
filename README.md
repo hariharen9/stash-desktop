@@ -12,13 +12,25 @@ A native, local-first clipboard manager and information library for Windows, mac
 ## ✨ What it does
 
 ### Clipboard capture engine
-- **Background watcher** captures text, links, code, JSON, colors, and images/screenshots from any app.
+- **Background watcher** captures **text, rich HTML/RTF, links, code, JSON, colors, spreadsheet tables, files/folders, and images/screenshots** from any app via `clipboard-rs`.
 - **Deduplication** collapses repeated copies into one clip with a `×N` usage counter and last-used timestamp.
-- **Context** records the source app and window title (Windows foreground detection built in; extensible per-platform).
+- **Context** records the source app and window title (Win32 on Windows, `osascript` on macOS, `xdotool` on Linux/X11).
 - **Sensitive firewall** masks detected API keys, JWTs, private keys, and password assignments behind a reveal button; password managers are ignored by default (1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, Enpass, Keeper, NordPass, Keychain Access). Optional **auto-clear** clears sensitive text from the OS clipboard after 30s and auto-expires unsaved sensitive clips after 60s.
 - **Per-app ignore rules** configurable in Settings.
 - **Edge-case guards**: empty/whitespace copies ignored, text over 2 MB skipped with a toast, images over ~40 MP skipped, duplicate content collapsed with `×N` usage counts, and Stash's own clipboard writes are suppressed so pastes never loop back into history.
-- **Rich detection**: 14+ link kinds (YouTube with timestamps, GitHub, X, Reddit, HN, Stack Overflow, npm, PyPI, Spotify, Vimeo, Figma, Wikipedia, PDFs, images), code language detection, checklist rendering with clickable `- [ ]` items, color swatches with HEX/RGB/HSL conversion.
+- **Rich detection**: 14+ link kinds (YouTube with timestamps, GitHub, X, Reddit, HN, Stack Overflow, npm, PyPI, Spotify, Vimeo, Figma, Wikipedia, PDFs, images), code language detection, TSV table detection + rendered table preview, file-list previews, checklist rendering with clickable `- [ ]` items, color swatches with HEX/RGB/HSL conversion.
+- **Paste plain vs rich**: `Enter` pastes rich content (text + HTML + RTF, or files) when available; `Shift+Enter` or Smart Paste pastes plain text.
+- **Smart Paste**: remembers the previously focused app/window, shows a target-app chip, prefers plain text in terminals/editors/spreadsheets, and reorders transforms for the target app.
+- **Snip & Stash**: `Ctrl/⌘ + Shift + Alt + S` (or the scissors button) opens a full-screen region selection overlay — drag a rectangle to save it to the library and clipboard instantly.
+- **OCR**: optional Tesseract CLI integration extracts text from images/screenshots (auto on capture when available, or manual “Extract text (OCR)” in the detail sheet); OCR text is searchable and shown under image previews.
+- **Smart search**: searches OCR text, descriptions, site names, file paths, and synonyms (`screenshot` → image, `repo` → GitHub, `spreadsheet` → table), with snooze/resurface awareness.
+
+### Link enrichment, organization & migration
+- **Native Rust link enrichment** (5s timeout): YouTube oEmbed, GitHub repo stats, X/fxtwitter, npm, PyPI, Hacker News, Stack Overflow, Spotify, Vimeo, Wikipedia, Reddit, direct images, PDFs, plus generic Open Graph / Twitter / `<title>` / favicon parser with fallbacks. Enriched title, description, site name, thumbnail, and favicon render as rich link cards; links can be re-fetched from the detail sheet.
+- **Auto-tagging**: built-in kind tags (video, repo, pdf…), housing portal tags, plus user **domain → tag** and **keyword → tag** rules configured in Settings.
+- **Workspaces**: create/rename/delete workspaces and assign clips; filter the library by workspace.
+- **Snooze & Resurface**: snooze until Tomorrow / Weekend / Next Monday, view Snoozed, due items resurface at the top, and a **Resurface** view surfaces older saved clips.
+- **Import/export**: Import auto-detects **Stash JSON**, **browser bookmarks HTML** (Chrome/Firefox/Safari/Edge), **Pocket / Raindrop CSV or HTML**, and **Markdown/text links**, with duplicate skipping and optional link enrichment. Export to **Stash JSON**, **Bookmarks HTML**, **CSV**, or **Markdown** (save to Downloads or copy to clipboard).
 
 ### Quick Panel — the hero surface
 - Press **`Ctrl/⌘ + Shift + Space`** from anywhere to open a frameless, always-on-top panel.
@@ -63,37 +75,46 @@ stash-desktop/
 │  │  ├─ QuickPanel.tsx         # Hotkey panel: search, preview, transforms, paste stack
 │  │  ├─ LibraryApp.tsx         # Main library window: sidebar, timeline, table, capture bar
 │  │  ├─ ClipPreview.tsx        # Rich renderer per clip kind
-│  │  ├─ DetailSheet.tsx        # Edit, metadata, transforms, actions
+│  │  ├─ DetailSheet.tsx        # Edit, metadata, transforms, workspaces, snooze, OCR, actions
 │  │  ├─ SnippetsView.tsx       # Snippet manager with placeholder insertion
-│  │  ├─ SettingsSheet.tsx      # Appearance, capture, retention, ignore rules
+│  │  ├─ SettingsSheet.tsx      # Appearance, capture, retention, ignore/auto-tag rules, OCR
+│  │  ├─ ImportExportSheet.tsx  # Auto-detecting importer + 4-format exporter
+│  │  ├─ SnipOverlay.tsx        # Full-screen region selection overlay for Snip & Stash
 │  │  ├─ HelpSheet.tsx          # Shortcuts reference
 │  │  └─ ui.tsx                 # Badges, tags, toast, sheet, empty states
-│  ├─ hooks/useStash.ts         # Data loading, settings sync, toasts
+│  ├─ hooks/useStash.ts         # Data loading (clips/snippets/workspaces), settings, toasts
 │  ├─ lib/
 │  │  ├─ api.ts                 # Typed bridge to Tauri commands + browser mock backend
-│  │  ├─ detect.ts              # Link kinds, language detection, inline tags
+│  │  ├─ detect.ts              # Link kinds, language/table detection, inline tags
+│  │  ├─ importExport.ts        # JSON/HTML/CSV/Markdown parser + exporter
+│  │  ├─ smartPaste.ts          # Target-app classification, plain-first logic, transform ordering
+│  │  ├─ snooze.ts              # Snooze presets + formatting
 │  │  ├─ transform.ts           # Transform catalog + suggestions
 │  │  ├─ snippet.ts             # Placeholder expansion
-│  │  ├─ search.ts              # Filtering, sorting, tag/source collection
-│  │  ├─ format.ts              # Time, bytes, color conversions, tag colors
+│  │  ├─ search.ts              # Filtering, sorting, synonyms, snooze/resurface, workspaces
+│  │  ├─ format.ts              # Time, bytes, color conversions, hotkey/tag formatting
 │  │  └─ types.ts               # Shared types + defaults
 │  └─ styles/                   # Neobrutalist tokens + app CSS (from Stash web DNA)
 └─ src-tauri/                   # Rust core + Tauri shell
    └─ src/
-      ├─ lib.rs                 # Commands, tray, global shortcut, window lifecycle
-      ├─ watcher.rs             # Clipboard polling thread, dedupe, image pipeline
-      ├─ db.rs                  # SQLite schema, FTS5 search, CRUD, snippets, settings
-      ├─ platform.rs            # Kind/sensitive detection, foreground app, auto-paste
+      ├─ lib.rs                 # Commands, tray, global shortcuts, windows, Snip, enrichment scheduling
+      ├─ watcher.rs             # Clipboard polling thread (rich formats/files/images), dedupe, OCR/enrich triggers
+      ├─ metadata.rs            # Link enrichment fetchers + OG/HTML parser
+      ├─ ocr.rs                 # Optional Tesseract OCR runner
+      ├─ db.rs                  # SQLite schema/migrations, FTS5, CRUD, import, workspaces, settings
+      ├─ platform.rs            # Kind/sensitive detection, auto-tag rules, foreground app, auto-paste
       ├─ models.rs              # Serializable models
-      └─ state.rs               # Shared app state
+      └─ state.rs               # Shared app state (settings, suppression, target app, snip buffer)
 ```
 
 ### Native engine details
-- **Clipboard watcher**: Windows uses `GetClipboardSequenceNumber` for cheap change detection; other platforms poll at ~320 ms. Text and images are read via `arboard`; images are encoded to PNG, hashed with SHA-256, stored in `blobs/`, and given a resized thumbnail data URL. Source app/window is read via Win32 on Windows, `osascript`/System Events on macOS, and `xdotool` on X11/Linux.
-- **Paste-back**: writes the chosen clip back to the clipboard with a time-limited suppression hash so Stash doesn't re-record its own paste, hides the panel, restores focus to the previous OS window (Windows), then sends Ctrl+V (Cmd+V on macOS) via `enigo`; Linux falls back to `xdotool` when available.
+- **Clipboard watcher**: Windows uses `GetClipboardSequenceNumber` for cheap change detection; other platforms poll at ~320 ms. Text, HTML/RTF, files, and images are read via `clipboard-rs`; images are encoded to PNG, hashed with SHA-256, stored in `blobs/`, and given a resized thumbnail data URL. Source app/window is read via Win32 on Windows, `osascript`/System Events on macOS, and `xdotool` on X11/Linux.
+- **Paste-back**: writes the chosen clip back to the clipboard (rich text/HTML/RTF/files when not plain) with a time-limited suppression hash so Stash doesn't re-record its own paste, hides the panel, restores focus to the previous OS window (Windows), then sends Ctrl+V (Cmd+V on macOS) via `enigo`; Linux falls back to `xdotool` when available.
+- **Link enrichment**: background Rust threads fetch metadata with a 5s timeout and apply it to the clip; results are pushed live to all windows via `clips-changed`.
+- **Snip & Stash**: `xcap` captures the primary monitor, the full-screen `snip` overlay reports a selected rectangle, Rust crops it, stores it as an image clip, copies it to the clipboard, and notifies the library.
 - **Quick Panel positioning**: appears near the cursor, clamped to the active monitor (falls back to centered if cursor info is unavailable).
-- **Shortcut & startup**: global shortcut is configurable from Settings (record a new combo; validated and re-registered live with rollback on failure) and launch-at-login is supported through `tauri-plugin-autostart`.
-- **Database**: SQLite (bundled) with WAL mode, a `clips` table, `clips_fts` FTS5 index with LIKE fallback, `snippets`, and `settings`.
+- **Shortcut & startup**: main global shortcut is configurable from Settings (record a new combo; validated and re-registered live with rollback on failure); `Ctrl/⌘ + Shift + Alt + S` triggers Snip & Stash; launch-at-login is supported through `tauri-plugin-autostart`.
+- **Database**: SQLite (bundled) with WAL mode, a `clips` table (rich metadata, OCR, workspaces, snooze), `clips_fts` FTS5 index with LIKE fallback, `snippets`, `workspaces`, and `settings`; migrations add new columns to existing databases.
 - **Tray + global shortcut**: `Ctrl/⌘ + Shift + Space` toggles the Quick Panel; tray menu opens the Library, Quick Panel, or quits. Closing the main window hides it to tray in release builds.
 - **Frontend browser mode**: `src/lib/api.ts` includes a fully functional localStorage-backed mock backend, so the UI can be developed and previewed in a normal browser without Rust.
 
@@ -144,6 +165,7 @@ Stored in the OS app-data directory for `space.hariharen.stash`:
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/⌘ + Shift + Space` (configurable) | Toggle Quick Panel from anywhere |
+| `Ctrl/⌘ + Shift + Alt + S` | Snip & Stash — drag a screen region into library + clipboard |
 | `↑` / `↓` | Navigate clips |
 | `Enter` | Paste selected clip into previous app |
 | `Shift + Enter` | Paste as plain text |
@@ -161,17 +183,17 @@ In the library, click any card for the detail sheet; checkboxes inside notes are
 ## 🗺️ Roadmap
 
 **Shipped in this build**
-- Tauri 2 shell, tray, configurable global shortcut, launch at login, cursor-positioned frameless Quick Panel, Library window
-- Native clipboard watcher (text + images), dedupe, source app/window on Windows/macOS/Linux, sensitive detection + auto-clear/expiry, ignore apps, retention, enforced max-history cap, size/edge-case guards
+- Tauri 2 shell, tray, configurable global shortcut, launch at login, cursor-positioned frameless Quick Panel, Library window, Snip overlay
+- Native clipboard watcher (text, rich HTML/RTF, images, files/folders, tables, colors), dedupe, source app/window on Windows/macOS/Linux, sensitive detection + auto-clear/expiry, ignore apps, retention, enforced max-history cap, size/edge-case guards
+- Native Rust link enrichment (YouTube, GitHub, X, npm, PyPI, HN, Stack Overflow, Spotify, Vimeo, Wikipedia, Reddit, images, PDFs, OG/Twitter fallback)
+- Auto-tag rules (domain/keyword), workspaces, snooze/resurface, smart search, optional Tesseract OCR, smart paste by target app, Snip & Stash region screenshots
+- Import/export (Stash JSON, bookmarks HTML, Pocket/Raindrop CSV, Markdown; JSON/HTML/CSV/Markdown export)
 - SQLite + FTS5, snippets, settings, paste stack, transforms, rich previews, tags, notes, statuses, trash/undo, table view, browser mock mode, unit tests
 
 **Next**
 - Encrypted Vault (Argon2id + AES-GCM-256, auto-lock)
-- OCR for screenshots and local semantic/image search
-- Rich clipboard formats: HTML, RTF, files, tables, colors from design tools
-- Link metadata enrichment (port Stash's OG/API fetchers to Rust)
-- Import/export (Bookmarks HTML, Pocket/Raindrop CSV, Stash JSON, Markdown)
-- Workspaces/collections, snooze/resurface, smart paste by target app
+- Local semantic/image embeddings search (beyond OCR + synonym search)
+- Bundled cross-platform OCR engine (out-of-box OCR without Tesseract CLI)
 - CLI, browser extension, optional E2EE sync / LAN pairing
 - Signed release builds + auto-updater + winget/Homebrew packages
 

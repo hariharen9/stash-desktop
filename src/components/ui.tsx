@@ -14,6 +14,8 @@ export const KIND_STYLES: Record<
   image: { label: "image", color: "#ff7eb6", icon: "▧" },
   code: { label: "code", color: "#d0bfff", icon: "⌘" },
   color: { label: "color", color: "#ffd93d", icon: "◉" },
+  table: { label: "table", color: "#ffa94d", icon: "▦" },
+  files: { label: "files", color: "#c0eb75", icon: "📁" },
 };
 
 export function KindBadge({ clip }: { clip: { kind: ClipKind; text: string } }) {

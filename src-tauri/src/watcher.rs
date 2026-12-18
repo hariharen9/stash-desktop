@@ -1,11 +1,17 @@
 use crate::db::{self, NewClip};
+use crate::metadata;
+use crate::ocr;
 use crate::platform;
 use crate::state::AppState;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use clipboard_rs::common::RustImage;
+use clipboard_rs::{Clipboard, ClipboardContext, ContentFormat};
 use image::imageops::FilterType;
 use image::{ImageEncoder, RgbaImage};
+use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -43,7 +49,7 @@ pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-fn thumbnail_data_url(img: &RgbaImage) -> Option<String> {
+pub fn thumbnail_data_url(img: &RgbaImage) -> Option<String> {
     let max_dim = 480u32;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
@@ -61,13 +67,39 @@ fn thumbnail_data_url(img: &RgbaImage) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(png)))
 }
 
+fn strip_html(html: &str) -> String {
+    static SCRIPT_RE: OnceLock<Regex> = OnceLock::new();
+    static STYLE_RE: OnceLock<Regex> = OnceLock::new();
+    static TAG_RE: OnceLock<Regex> = OnceLock::new();
+    let script = SCRIPT_RE.get_or_init(|| Regex::new(r"(?is)<script[\s\S]*?</script>").unwrap());
+    let style = STYLE_RE.get_or_init(|| Regex::new(r"(?is)<style[\s\S]*?</style>").unwrap());
+    let tag = TAG_RE.get_or_init(|| Regex::new(r"(?is)<[^>]+>").unwrap());
+    let no_script = script.replace_all(html, " ");
+    let no_style = style.replace_all(&no_script, " ");
+    let text = tag.replace_all(&no_style, " ");
+    text.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 enum Captured {
-    Text(String),
+    Text {
+        text: String,
+        html: Option<String>,
+        rtf: Option<String>,
+    },
     Image {
         width: u32,
         height: u32,
         rgba: Vec<u8>,
     },
+    Files(Vec<String>),
 }
 
 fn is_ignored(app: &Option<String>, window: &Option<String>, ignore: &[String]) -> bool {
@@ -107,7 +139,7 @@ fn consume_suppress(state: &AppState, hash: &str) -> bool {
 pub fn schedule_sensitive_clear(hash: String) {
     std::thread::spawn(move || {
         std::thread::sleep(SENSITIVE_CLEAR_DELAY);
-        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+        if let Ok(clipboard) = ClipboardContext::new() {
             if let Ok(current) = clipboard.get_text() {
                 let current_hash = format!("txt:{}", sha256_hex(current.as_bytes()));
                 if current_hash == hash {
@@ -118,9 +150,67 @@ pub fn schedule_sensitive_clear(hash: String) {
     });
 }
 
+fn read_clipboard(clipboard: &ClipboardContext) -> Option<Captured> {
+    // Files / folders first (Explorer/Finder copies also provide text).
+    if clipboard.has(ContentFormat::Files) {
+        if let Ok(files) = clipboard.get_files() {
+            let files: Vec<String> = files.into_iter().filter(|f| !f.trim().is_empty()).collect();
+            if !files.is_empty() {
+                return Some(Captured::Files(files));
+            }
+        }
+    }
+
+    // Images / screenshots.
+    if let Ok(img) = clipboard.get_image() {
+        if let Ok(rgba) = img.to_rgba8() {
+            let (w, h) = rgba.dimensions();
+            if w > 0 && h > 0 {
+                return Some(Captured::Image {
+                    width: w,
+                    height: h,
+                    rgba: rgba.into_raw(),
+                });
+            }
+        }
+    }
+
+    // Text + optional rich formats (HTML, RTF).
+    let plain = clipboard.get_text().unwrap_or_default();
+    let html = if clipboard.has(ContentFormat::Html) {
+        clipboard
+            .get_html()
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let rtf = if clipboard.has(ContentFormat::Rtf) {
+        clipboard
+            .get_rich_text()
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    if !plain.trim().is_empty() || html.is_some() {
+        let text = if !plain.trim().is_empty() {
+            plain
+        } else {
+            html.as_deref().map(strip_html).unwrap_or_default()
+        };
+        if !text.trim().is_empty() {
+            return Some(Captured::Text { text, html, rtf });
+        }
+    }
+    None
+}
+
 pub fn spawn_clipboard_watcher(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut clipboard = match arboard::Clipboard::new() {
+        let clipboard = match ClipboardContext::new() {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("[stash] clipboard init failed: {e}");
@@ -147,24 +237,7 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                 }
             }
 
-            let mut captured: Option<Captured> = None;
-            if let Ok(img) = clipboard.get_image() {
-                if img.width > 0 && img.height > 0 && !img.bytes.is_empty() {
-                    captured = Some(Captured::Image {
-                        width: img.width as u32,
-                        height: img.height as u32,
-                        rgba: img.bytes.into_owned(),
-                    });
-                }
-            }
-            if captured.is_none() {
-                if let Ok(text) = clipboard.get_text() {
-                    if !text.trim().is_empty() {
-                        captured = Some(Captured::Text(text));
-                    }
-                }
-            }
-
+            let captured = read_clipboard(&clipboard);
             last_seq = seq;
             let Some(captured) = captured else {
                 // Clipboard became empty (or whitespace only): allow the same text
@@ -185,8 +258,13 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
             let tick = TICK.fetch_add(1, Ordering::Relaxed);
 
             match captured {
-                Captured::Text(text) => {
-                    let hash = format!("txt:{}", sha256_hex(text.as_bytes()));
+                Captured::Text { text, html, rtf } => {
+                    let hash_basis = if text.trim().is_empty() {
+                        html.as_deref().unwrap_or("")
+                    } else {
+                        text.as_str()
+                    };
+                    let hash = format!("txt:{}", sha256_hex(hash_basis.as_bytes()));
                     if seq.is_none() && last_polled_hash.as_deref() == Some(hash.as_str()) {
                         continue;
                     }
@@ -213,20 +291,108 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         continue;
                     }
                     let kind = platform::detect_kind(&text);
+                    let auto_tags = platform::compute_auto_tags(
+                        &kind,
+                        &text,
+                        &settings.domain_tag_rules,
+                        &settings.keyword_tag_rules,
+                        settings.auto_tag_enabled,
+                    );
+                    let is_link = kind == "link";
                     let new = NewClip {
                         kind,
                         size_bytes: text.len() as i64,
-                        text,
+                        text: text.clone(),
                         title: None,
-                        html: None,
+                        description: None,
+                        site_name: None,
+                        thumbnail_url: None,
+                        favicon_url: None,
+                        html,
+                        rtf,
+                        files: Vec::new(),
                         blob_path: None,
                         thumb_data: None,
                         image_width: None,
                         image_height: None,
                         source_app,
                         source_window,
+                        tags: auto_tags,
                         sensitive,
+                        loading: is_link,
                         content_hash: hash.clone(),
+                    };
+                    let result = {
+                        let conn = state.db.lock().unwrap();
+                        db::insert_or_bump_clip(&conn, new)
+                    };
+                    if let Ok((clip, duplicate)) = result {
+                        crate::prune_state(&state);
+                        let _ = app.emit("clips-changed", ());
+                        if sensitive && settings.auto_clear_sensitive {
+                            schedule_sensitive_clear(hash);
+                        }
+                        if is_link && (clip.title.is_none() || (!duplicate && clip.loading)) {
+                            metadata::spawn_enrich(app.clone(), clip.id, text);
+                        }
+                        if tick % 50 == 0 {
+                            last_prune = Instant::now();
+                        }
+                    }
+                }
+                Captured::Files(files) => {
+                    let hash = format!("files:{}", sha256_hex(files.join("\n").as_bytes()));
+                    if seq.is_none() && last_polled_hash.as_deref() == Some(hash.as_str()) {
+                        continue;
+                    }
+                    last_polled_hash = Some(hash.clone());
+                    if consume_suppress(&state, &hash) {
+                        continue;
+                    }
+                    let text = files.join("\n");
+                    if text.len() > MAX_TEXT_BYTES {
+                        let _ =
+                            app.emit("clipboard-skipped", "File list is too large — not recorded");
+                        continue;
+                    }
+                    let auto_tags = platform::compute_auto_tags(
+                        "files",
+                        &text,
+                        &settings.domain_tag_rules,
+                        &settings.keyword_tag_rules,
+                        settings.auto_tag_enabled,
+                    );
+                    let size_bytes: i64 = files
+                        .iter()
+                        .filter_map(|f| std::fs::metadata(f).ok())
+                        .map(|m| m.len() as i64)
+                        .sum();
+                    let title = files
+                        .first()
+                        .and_then(|f| std::path::Path::new(f).file_name())
+                        .map(|n| n.to_string_lossy().to_string());
+                    let new = NewClip {
+                        kind: "files".into(),
+                        text,
+                        title,
+                        description: None,
+                        site_name: None,
+                        thumbnail_url: None,
+                        favicon_url: None,
+                        html: None,
+                        rtf: None,
+                        files,
+                        blob_path: None,
+                        thumb_data: None,
+                        image_width: None,
+                        image_height: None,
+                        source_app,
+                        source_window,
+                        tags: auto_tags,
+                        sensitive: false,
+                        loading: false,
+                        content_hash: hash,
+                        size_bytes,
                     };
                     let result = {
                         let conn = state.db.lock().unwrap();
@@ -235,9 +401,6 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                     if result.is_ok() {
                         crate::prune_state(&state);
                         let _ = app.emit("clips-changed", ());
-                        if sensitive && settings.auto_clear_sensitive {
-                            schedule_sensitive_clear(hash);
-                        }
                         if tick % 50 == 0 {
                             last_prune = Instant::now();
                         }
@@ -277,18 +440,27 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         let _ = std::fs::write(&blob_path, &png);
                     }
                     let thumb_data = thumbnail_data_url(&img);
+                    let blob_path_str = blob_path.to_string_lossy().to_string();
                     let new = NewClip {
                         kind: "image".into(),
                         text: String::new(),
                         title: None,
+                        description: None,
+                        site_name: None,
+                        thumbnail_url: None,
+                        favicon_url: None,
                         html: None,
-                        blob_path: Some(blob_path.to_string_lossy().to_string()),
+                        rtf: None,
+                        files: Vec::new(),
+                        blob_path: Some(blob_path_str.clone()),
                         thumb_data,
                         image_width: Some(width as i64),
                         image_height: Some(height as i64),
                         source_app,
                         source_window,
+                        tags: Vec::new(),
                         sensitive: false,
+                        loading: false,
                         content_hash: hash,
                         size_bytes: png.len() as i64,
                     };
@@ -296,9 +468,14 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         let conn = state.db.lock().unwrap();
                         db::insert_or_bump_clip(&conn, new)
                     };
-                    if result.is_ok() {
+                    if let Ok((clip, _)) = result {
                         crate::prune_state(&state);
                         let _ = app.emit("clips-changed", ());
+                        if settings.ocr_enabled && clip.ocr_text.is_none() {
+                            if ocr::available() {
+                                ocr::spawn_ocr(app.clone(), clip.id, blob_path_str);
+                            }
+                        }
                         if tick % 50 == 0 {
                             last_prune = Instant::now();
                         }

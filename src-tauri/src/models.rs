@@ -7,20 +7,29 @@ pub struct Clip {
     pub kind: String,
     pub text: String,
     pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub favicon_url: Option<String>,
     pub html: Option<String>,
+    pub rtf: Option<String>,
+    pub files: Vec<String>,
     pub blob_path: Option<String>,
     pub thumb_data: Option<String>,
     pub image_width: Option<i64>,
     pub image_height: Option<i64>,
+    pub ocr_text: Option<String>,
     pub source_app: Option<String>,
     pub source_window: Option<String>,
     pub tags: Vec<String>,
     pub note: Option<String>,
     pub status: Option<String>,
+    pub workspace_id: Option<String>,
     pub pinned: bool,
     pub saved: bool,
     pub archived: bool,
     pub sensitive: bool,
+    pub loading: bool,
     pub use_count: i64,
     pub created_at: i64,
     pub last_used_at: i64,
@@ -44,6 +53,7 @@ pub struct ClipPatch {
     pub sensitive: Option<bool>,
     pub snoozed_until: Option<i64>,
     pub clear_snooze: Option<bool>,
+    pub workspace_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -58,6 +68,29 @@ pub struct Snippet {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainTagRule {
+    pub domain: String,
+    pub tag: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct KeywordTagRule {
+    pub keyword: String,
+    pub tag: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: String,
     pub accent: String,
@@ -68,6 +101,18 @@ pub struct Settings {
     pub auto_paste: bool,
     pub hotkey: String,
     pub auto_clear_sensitive: bool,
+    #[serde(default = "default_true")]
+    pub auto_tag_enabled: bool,
+    #[serde(default)]
+    pub domain_tag_rules: Vec<DomainTagRule>,
+    #[serde(default)]
+    pub keyword_tag_rules: Vec<KeywordTagRule>,
+    #[serde(default = "default_true")]
+    pub ocr_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -93,6 +138,50 @@ impl Default for Settings {
             auto_paste: true,
             hotkey: "CmdOrCtrl+Shift+Space".into(),
             auto_clear_sensitive: false,
+            auto_tag_enabled: true,
+            domain_tag_rules: Vec::new(),
+            keyword_tag_rules: Vec::new(),
+            ocr_enabled: true,
         }
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportItem {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub text: String,
+    pub url: Option<String>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub tags: Vec<String>,
+    pub pinned: Option<bool>,
+    pub archived: Option<bool>,
+    pub read: Option<bool>,
+    pub created_at: Option<i64>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub imported: usize,
+    pub skipped: usize,
+    pub enriched: usize,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetApp {
+    pub app: Option<String>,
+    pub window: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SnipInfo {
+    pub data_url: String,
+    pub width: u32,
+    pub height: u32,
 }

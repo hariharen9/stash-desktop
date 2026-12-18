@@ -13,8 +13,12 @@ import {
   DEFAULT_SETTINGS,
   type Clip,
   type ClipPatch,
+  type ImportItem,
+  type ImportResult,
   type Settings,
   type Snippet,
+  type TargetApp,
+  type Workspace,
 } from "./types";
 
 export function isTauri(): boolean {
@@ -24,10 +28,13 @@ export function isTauri(): boolean {
   );
 }
 
-export function getWindowLabel(): "main" | "panel" {
+export function getWindowLabel(): "main" | "panel" | "snip" {
   if (isTauri()) {
     try {
-      return getCurrentWindow().label === "panel" ? "panel" : "main";
+      const label = getCurrentWindow().label;
+      if (label === "panel") return "panel";
+      if (label === "snip") return "snip";
+      return "main";
     } catch {
       return "main";
     }
@@ -35,6 +42,7 @@ export function getWindowLabel(): "main" | "panel" {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
     if (params.get("window") === "panel") return "panel";
+    if (params.get("window") === "snip") return "snip";
   }
   return "main";
 }
@@ -73,6 +81,7 @@ function sampleSvg(): string {
 interface MockDB {
   clips: Clip[];
   snippets: Snippet[];
+  workspaces: Workspace[];
   settings: Settings;
 }
 
@@ -94,6 +103,8 @@ function seedMock(): MockDB {
       kind: "link",
       text: "https://github.com/hariharen9/stash",
       title: "hariharen9/stash",
+      description: "A self-hosted save-for-later app for links, notes, and images — built with React and Convex.",
+      siteName: "github.com",
       sourceApp: "Arc",
       sourceWindow: "GitHub — stash",
       tags: ["repo", "dev"],
@@ -115,6 +126,7 @@ function seedMock(): MockDB {
       sourceApp: "Code",
       sourceWindow: "stash-desktop — lib.rs",
       tags: ["code", "desktop"],
+      workspaceId: "ws-1",
       saved: true,
       useCount: 2,
       createdAt: now - 28 * min,
@@ -229,6 +241,61 @@ function seedMock(): MockDB {
       contentHash: "txt:mock9",
       sizeBytes: 24,
     },
+    {
+      ...base,
+      id: "mock-10",
+      kind: "table",
+      text: "Property\tRent\tBHK\n99acres — Lake View\t₹45,000\t3\nMagicBricks — Green Park\t₹42,000\t2\nNoBroker — Metro Heights\t₹38,500\t2",
+      title: "Apartment shortlist",
+      sourceApp: "Excel",
+      sourceWindow: "house-hunt.xlsx",
+      tags: ["housing", "shortlist"],
+      workspaceId: "ws-1",
+      saved: true,
+      useCount: 2,
+      createdAt: now - 8 * 60 * min,
+      lastUsedAt: now - 4 * 60 * min,
+      contentHash: "txt:mock10",
+      sizeBytes: 140,
+    },
+    {
+      ...base,
+      id: "mock-11",
+      kind: "files",
+      text: "C:\\Users\\demo\\Documents\\Lease Agreement.pdf\nC:\\Users\\demo\\Pictures\\Floorplan.png",
+      files: [
+        "C:\\Users\\demo\\Documents\\Lease Agreement.pdf",
+        "C:\\Users\\demo\\Pictures\\Floorplan.png",
+      ],
+      title: "Lease Agreement.pdf",
+      sourceApp: "Explorer",
+      sourceWindow: "Documents",
+      tags: ["housing", "documents"],
+      saved: true,
+      useCount: 1,
+      createdAt: now - 9 * 60 * min,
+      lastUsedAt: now - 5 * 60 * min,
+      contentHash: "files:mock11",
+      sizeBytes: 245_760,
+    },
+    {
+      ...base,
+      id: "mock-12",
+      kind: "image",
+      text: "",
+      title: "Error dialog screenshot",
+      thumbData: sampleSvg(),
+      imageWidth: 1280,
+      imageHeight: 720,
+      ocrText: "Connection refused — retry after checking the local server port 1420.",
+      sourceApp: "Snip",
+      tags: ["debug"],
+      useCount: 1,
+      createdAt: now - 11 * 60 * min,
+      lastUsedAt: now - 8 * 60 * min,
+      contentHash: "img:mock12",
+      sizeBytes: 8192,
+    },
   ];
   const snippets: Snippet[] = [
     {
@@ -253,17 +320,32 @@ function seedMock(): MockDB {
       updatedAt: now - 2 * 24 * 60 * min,
     },
   ];
-  return { clips, snippets, settings: { ...DEFAULT_SETTINGS } };
+  const workspaces: Workspace[] = [
+    {
+      id: "ws-1",
+      name: "Stash Desktop",
+      createdAt: now - 20 * 24 * 60 * min,
+      updatedAt: now - 20 * 24 * 60 * min,
+    },
+    {
+      id: "ws-2",
+      name: "House hunt",
+      createdAt: now - 10 * 24 * 60 * min,
+      updatedAt: now - 10 * 24 * 60 * min,
+    },
+  ];
+  return { clips, snippets, workspaces, settings: { ...DEFAULT_SETTINGS } };
 }
 
 function loadMock(): MockDB {
   try {
     const raw = localStorage.getItem(MOCK_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as MockDB;
+      const parsed = JSON.parse(raw) as Partial<MockDB>;
       return {
         clips: parsed.clips ?? [],
         snippets: parsed.snippets ?? [],
+        workspaces: parsed.workspaces ?? [],
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       };
     }
@@ -302,6 +384,9 @@ function mockPatchClip(db: MockDB, id: string, patch: ClipPatch): Clip | null {
   if (patch.sensitive !== undefined) clip.sensitive = patch.sensitive;
   if (patch.snoozedUntil !== undefined) clip.snoozedUntil = patch.snoozedUntil;
   if (patch.clearSnooze) clip.snoozedUntil = undefined;
+  if (patch.workspaceId !== undefined) {
+    clip.workspaceId = patch.workspaceId.trim() || undefined;
+  }
   db.clips[idx] = clip;
   return clip;
 }
@@ -395,13 +480,19 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
     case "paste_clip": {
       const c = db.clips.find((x) => x.id === args.id);
       if (!c) throw new Error("Clip not found");
-      if (c.kind !== "image" && c.text) {
-        try {
-          await navigator.clipboard.writeText(c.text);
-        } catch {
-          // clipboard may be blocked in browser preview
+      if (c.kind !== "image") {
+        const text =
+          c.kind === "files" && (c.files?.length ?? 0) > 0
+            ? (c.files ?? []).join("\n")
+            : c.text;
+        if (text) {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            // clipboard may be blocked in browser preview
+          }
+          mockClipboardText = text;
         }
-        mockClipboardText = c.text;
       }
       c.useCount += 1;
       c.lastUsedAt = Date.now();
@@ -468,6 +559,180 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       db.snippets = db.snippets.filter((s) => s.id !== args.id);
       saveMock(db);
       emitMock();
+      return undefined as T;
+    }
+    case "list_workspaces": {
+      return db.workspaces as unknown as T;
+    }
+    case "save_workspace": {
+      const now = Date.now();
+      const name = String(args.name ?? "").trim();
+      if (!name) throw new Error("Workspace name is required");
+      if (args.id) {
+        const idx = db.workspaces.findIndex((w) => w.id === args.id);
+        if (idx >= 0) {
+          db.workspaces[idx] = { ...db.workspaces[idx], name, updatedAt: now };
+          saveMock(db);
+          emitMock();
+          return db.workspaces[idx] as T;
+        }
+      }
+      const ws: Workspace = {
+        id: `ws-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.workspaces.push(ws);
+      saveMock(db);
+      emitMock();
+      return ws as T;
+    }
+    case "delete_workspace": {
+      db.workspaces = db.workspaces.filter((w) => w.id !== args.id);
+      for (const c of db.clips) {
+        if (c.workspaceId === args.id) c.workspaceId = undefined;
+      }
+      saveMock(db);
+      emitMock();
+      return undefined as T;
+    }
+    case "bulk_import": {
+      const items = (args.items as ImportItem[]) ?? [];
+      const skipDuplicates = args.skipDuplicates !== false;
+      const now = Date.now();
+      const seenLinks = new Set(
+        db.clips
+          .filter((c) => c.kind === "link" && !c.trashedAt)
+          .map((c) => c.text.trim()),
+      );
+      let imported = 0;
+      let skipped = 0;
+      for (const entry of items) {
+        const rawUrl = entry.url?.trim();
+        const isLink = entry.type === "link" || Boolean(rawUrl);
+        if (isLink) {
+          if (!rawUrl) {
+            skipped++;
+            continue;
+          }
+          if (seenLinks.has(rawUrl)) {
+            if (skipDuplicates) {
+              skipped++;
+              continue;
+            }
+          } else {
+            seenLinks.add(rawUrl);
+          }
+          const note =
+            entry.text.trim() && entry.text.trim() !== rawUrl
+              ? entry.text.trim()
+              : undefined;
+          db.clips.unshift({
+            id: `clip-${now}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: "link",
+            text: rawUrl,
+            title: entry.title,
+            description: entry.description,
+            siteName: entry.siteName ?? fallbackTitleFromUrl(rawUrl),
+            note,
+            tags: (entry.tags ?? []).map(cleanTag).filter(Boolean),
+            pinned: Boolean(entry.pinned),
+            saved: false,
+            archived: Boolean(entry.archived),
+            sensitive: false,
+            loading: false,
+            sourceApp: "Import",
+            useCount: 1,
+            createdAt: entry.createdAt ?? now,
+            lastUsedAt: entry.createdAt ?? now,
+            contentHash: hashText(rawUrl),
+            sizeBytes: rawUrl.length,
+          });
+          imported++;
+        } else {
+          const text = entry.text ?? "";
+          if (!text.trim()) {
+            skipped++;
+            continue;
+          }
+          db.clips.unshift({
+            id: `clip-${now}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: detectKindFromText(text),
+            text,
+            title: entry.title,
+            description: entry.description,
+            tags: (entry.tags ?? []).map(cleanTag).filter(Boolean),
+            pinned: Boolean(entry.pinned),
+            saved: false,
+            archived: Boolean(entry.archived),
+            sensitive: false,
+            loading: false,
+            sourceApp: "Import",
+            useCount: 1,
+            createdAt: entry.createdAt ?? now,
+            lastUsedAt: entry.createdAt ?? now,
+            contentHash: hashText(text),
+            sizeBytes: text.length,
+          });
+          imported++;
+        }
+      }
+      saveMock(db);
+      emitMock();
+      const result: ImportResult = { imported, skipped, enriched: 0 };
+      return result as unknown as T;
+    }
+    case "save_export": {
+      const filename = String(args.filename ?? "stash-export.txt");
+      const content = String(args.content ?? "");
+      try {
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore download failure in browser preview
+      }
+      return filename as unknown as T;
+    }
+    case "get_target_app": {
+      const target: TargetApp = { app: "Code", window: "stash-desktop — App.tsx" };
+      return target as unknown as T;
+    }
+    case "ocr_available": {
+      return false as unknown as T;
+    }
+    case "ocr_clip": {
+      return null as unknown as T;
+    }
+    case "enrich_clip": {
+      const c = db.clips.find((x) => x.id === args.id);
+      if (c && c.kind === "link") {
+        if (!c.title) c.title = fallbackTitleFromUrl(c.text);
+        if (!c.description) c.description = "Link preview (mock enrichment)";
+        if (!c.siteName) c.siteName = fallbackTitleFromUrl(c.text);
+        c.loading = false;
+        saveMock(db);
+        emitMock();
+      }
+      return undefined as T;
+    }
+    case "start_snip": {
+      throw new Error("Snip & Stash is available in the desktop app");
+    }
+    case "get_snip_info": {
+      throw new Error("No active snip");
+    }
+    case "finish_snip": {
+      throw new Error("No active snip");
+    }
+    case "cancel_snip": {
       return undefined as T;
     }
     case "get_settings": {
@@ -584,6 +849,58 @@ export const api = {
   deleteSnippet(id: string): Promise<void> {
     return call<void>("delete_snippet", { id });
   },
+  listWorkspaces(): Promise<Workspace[]> {
+    return call<Workspace[]>("list_workspaces");
+  },
+  saveWorkspace(id: string | null, name: string): Promise<Workspace> {
+    return call<Workspace>("save_workspace", { id, name });
+  },
+  deleteWorkspace(id: string): Promise<void> {
+    return call<void>("delete_workspace", { id });
+  },
+  bulkImport(
+    items: ImportItem[],
+    skipDuplicates: boolean,
+    enrichMissingMetadata: boolean,
+  ): Promise<ImportResult> {
+    return call<ImportResult>("bulk_import", {
+      items,
+      skipDuplicates,
+      enrichMissingMetadata,
+    });
+  },
+  saveExport(filename: string, content: string): Promise<string> {
+    return call<string>("save_export", { filename, content });
+  },
+  getTargetApp(): Promise<TargetApp | null> {
+    return call<TargetApp | null>("get_target_app");
+  },
+  ocrAvailable(): Promise<boolean> {
+    return call<boolean>("ocr_available");
+  },
+  ocrClip(id: string): Promise<string | null> {
+    return call<string | null>("ocr_clip", { id });
+  },
+  enrichClip(id: string): Promise<void> {
+    return call<void>("enrich_clip", { id });
+  },
+  startSnip(): Promise<void> {
+    return call<void>("start_snip");
+  },
+  getSnipInfo(): Promise<{ dataUrl: string; width: number; height: number }> {
+    return call<{ dataUrl: string; width: number; height: number }>("get_snip_info");
+  },
+  finishSnip(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): Promise<Clip> {
+    return call<Clip>("finish_snip", { x, y, width, height });
+  },
+  cancelSnip(): Promise<void> {
+    return call<void>("cancel_snip");
+  },
   getSettings(): Promise<Settings> {
     return call<Settings>("get_settings");
   },
@@ -641,6 +958,34 @@ export function onClipboardSkipped(cb: (reason: string) => void): () => void {
   let unlisten: UnlistenFn | undefined;
   let cancelled = false;
   void listen<string>("clipboard-skipped", (event) => cb(event.payload)).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onSnipSaved(cb: () => void): () => void {
+  if (!isTauri()) return () => {};
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("snip-saved", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onSnipStarted(cb: () => void): () => void {
+  if (!isTauri()) return () => {};
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("snip-started", cb).then((fn) => {
     if (cancelled) fn();
     else unlisten = fn;
   });

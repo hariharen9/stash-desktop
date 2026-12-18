@@ -25,12 +25,28 @@ export function SettingsSheet({
   onToast: (msg: string) => void;
 }) {
   const [ignoreText, setIgnoreText] = useState(settings.ignoreApps.join("\n"));
+  const [domainText, setDomainText] = useState(
+    settings.domainTagRules.map((r) => `${r.domain} = ${r.tag}`).join("\n"),
+  );
+  const [keywordText, setKeywordText] = useState(
+    settings.keywordTagRules.map((r) => `${r.keyword} = ${r.tag}`).join("\n"),
+  );
   const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [ocrReady, setOcrReady] = useState<boolean | null>(null);
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
     setIgnoreText(settings.ignoreApps.join("\n"));
   }, [settings.ignoreApps, open]);
+
+  useEffect(() => {
+    setDomainText(
+      settings.domainTagRules.map((r) => `${r.domain} = ${r.tag}`).join("\n"),
+    );
+    setKeywordText(
+      settings.keywordTagRules.map((r) => `${r.keyword} = ${r.tag}`).join("\n"),
+    );
+  }, [settings.domainTagRules, settings.keywordTagRules, open]);
 
   useEffect(() => {
     if (!open) {
@@ -41,7 +57,46 @@ export function SettingsSheet({
       .getAutostart()
       .then(setAutostart)
       .catch(() => setAutostart(false));
+    void api
+      .ocrAvailable()
+      .then(setOcrReady)
+      .catch(() => setOcrReady(false));
   }, [open]);
+
+  const parseRuleLines = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const m = line.match(/^(.+?)\s*(?:=|:|->|>)\s*(.+)$/);
+        if (!m) return null;
+        const left = m[1].trim();
+        const tag = m[2].trim().toLowerCase().replace(/^#/, "");
+        if (!left || !tag) return null;
+        return { left, tag };
+      })
+      .filter((x): x is { left: string; tag: string } => Boolean(x));
+
+  const commitDomainRules = () => {
+    const rules = parseRuleLines(domainText).map(({ left, tag }) => ({
+      domain: left.toLowerCase().replace(/^www\./, ""),
+      tag,
+    }));
+    if (JSON.stringify(rules) !== JSON.stringify(settings.domainTagRules)) {
+      void update({ domainTagRules: rules });
+    }
+  };
+
+  const commitKeywordRules = () => {
+    const rules = parseRuleLines(keywordText).map(({ left, tag }) => ({
+      keyword: left.toLowerCase(),
+      tag,
+    }));
+    if (JSON.stringify(rules) !== JSON.stringify(settings.keywordTagRules)) {
+      void update({ keywordTagRules: rules });
+    }
+  };
 
   // Capture the next key combo while recording a new global shortcut.
   useEffect(() => {
@@ -190,6 +245,65 @@ export function SettingsSheet({
               onChange={(e) => setIgnoreText(e.target.value)}
               onBlur={commitIgnoreApps}
             />
+          </label>
+        </section>
+
+        <section className="set-sec">
+          <div className="set-sec-ttl">Auto-tagging & OCR</div>
+          <label className="toggle-row">
+            <input
+              type="checkbox"
+              checked={settings.autoTagEnabled}
+              onChange={(e) => void update({ autoTagEnabled: e.target.checked })}
+            />
+            <span>
+              <strong>Auto-tag captured links</strong>
+              <span className="mut small block">
+                Adds kind tags (video, repo, pdf…), portal tags (housing, 99acres…)
+                and your rules below.
+              </span>
+            </span>
+          </label>
+          <div className="row gap-8 wrap" style={{ alignItems: "flex-start" }}>
+            <label className="field-label grow" style={{ minWidth: 180 }}>
+              Domain → tag rules (one per line: domain = tag)
+              <textarea
+                className="fld"
+                rows={3}
+                value={domainText}
+                placeholder={"arxiv.org = research\nnotion.so = notes"}
+                onChange={(e) => setDomainText(e.target.value)}
+                onBlur={commitDomainRules}
+              />
+            </label>
+            <label className="field-label grow" style={{ minWidth: 180 }}>
+              Keyword → tag rules (one per line: keyword = tag)
+              <textarea
+                className="fld"
+                rows={3}
+                value={keywordText}
+                placeholder={"3bhk = 3bhk\ninvoice = finance"}
+                onChange={(e) => setKeywordText(e.target.value)}
+                onBlur={commitKeywordRules}
+              />
+            </label>
+          </div>
+          <label className="toggle-row" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={settings.ocrEnabled}
+              onChange={(e) => void update({ ocrEnabled: e.target.checked })}
+            />
+            <span>
+              <strong>OCR screenshots & images</strong>
+              <span className="mut small block">
+                {ocrReady === null
+                  ? "Checking Tesseract OCR…"
+                  : ocrReady
+                    ? "Tesseract detected — image text is indexed for search."
+                    : "Tesseract CLI not found on PATH — install Tesseract to enable OCR."}
+              </span>
+            </span>
           </label>
         </section>
 
