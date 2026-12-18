@@ -98,6 +98,40 @@ export function isLightHex(hex: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55;
 }
 
+/** Turn a stored shortcut string into a friendly label like "Ctrl/⌘ + Shift + Space". */
+export function formatHotkey(hotkey: string): string {
+  return hotkey
+    .split("+")
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const u = part.toUpperCase();
+      if (
+        ["COMMANDORCONTROL", "COMMANDORCTRL", "CMDORCTRL", "CMDORCONTROL"].includes(u)
+      ) {
+        return "Ctrl/⌘";
+      }
+      if (u === "CONTROL" || u === "CTRL") return "Ctrl";
+      if (u === "COMMAND" || u === "CMD" || u === "SUPER") return "⌘";
+      if (u === "OPTION" || u === "ALT") return "Alt";
+      if (u === "SHIFT") return "Shift";
+      if (u === "SPACE" || part === " ") return "Space";
+      if (u === "ESCAPE" || u === "ESC") return "Esc";
+      if (u === "ENTER" || u === "RETURN") return "Enter";
+      if (u === "TAB") return "Tab";
+      if (u === "BACKSPACE") return "Backspace";
+      if (u === "DELETE") return "Delete";
+      if (u === "ARROWUP" || u === "UP") return "↑";
+      if (u === "ARROWDOWN" || u === "DOWN") return "↓";
+      if (u === "ARROWLEFT" || u === "LEFT") return "←";
+      if (u === "ARROWRIGHT" || u === "RIGHT") return "→";
+      if (/^KEY[A-Z]$/.test(u)) return u.slice(3);
+      if (/^DIGIT\d$/.test(u)) return u.slice(5);
+      return part;
+    })
+    .join(" + ");
+}
+
 export function tagColor(tag: string): string {
   const palette = ["#ffd93d", "#ff7eb6", "#74c0fc", "#8ce99a", "#ffa94d", "#d0bfff", "#ff8787", "#66d9e8"];
   let sum = 0;

@@ -8,27 +8,67 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use models::{Clip, ClipPatch, Settings, Snippet};
 use state::AppState;
 use std::sync::Mutex;
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+const DEFAULT_HOTKEY: &str = "CmdOrCtrl+Shift+Space";
 
 fn emit_changed(app: &AppHandle) {
     let _ = app.emit("clips-changed", ());
 }
 
+fn set_suppress(state: &AppState, hash: String) {
+    *state.suppress_hash.lock().unwrap() = Some((hash, Instant::now()));
+}
+
+fn clear_suppress(state: &AppState) {
+    *state.suppress_hash.lock().unwrap() = None;
+}
+
 fn remove_blob_if_unreferenced(state: &AppState, blob_path: &str) {
-    let conn = state.db.lock().unwrap();
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM clips WHERE blob_path = ?1",
-            rusqlite::params![blob_path],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    drop(conn);
+    let count = {
+        let conn = state.db.lock().unwrap();
+        db::blob_ref_count(&conn, blob_path)
+    };
     if count == 0 {
         let _ = std::fs::remove_file(blob_path);
     }
+}
+
+/// Enforce retention, max history cap, and sensitive auto-expiry.
+pub(crate) fn prune_state(state: &AppState) {
+    let settings = { state.settings.lock().unwrap().clone() };
+    let mut blobs: Vec<String> = Vec::new();
+    {
+        let conn = state.db.lock().unwrap();
+        if let Ok(mut b) = db::purge_old_history(&conn, settings.retention_days) {
+            blobs.append(&mut b);
+        }
+        if let Ok(mut b) = db::enforce_history_limit(&conn, settings.max_history) {
+            blobs.append(&mut b);
+        }
+        if settings.auto_clear_sensitive {
+            if let Ok(mut b) = db::purge_expired_sensitive(&conn, watcher::SENSITIVE_TTL_MS) {
+                blobs.append(&mut b);
+            }
+        }
+    }
+    for b in blobs {
+        remove_blob_if_unreferenced(state, &b);
+    }
+}
+
+fn validate_hotkey(hotkey: &str) -> Result<String, String> {
+    let trimmed = hotkey.trim();
+    if trimmed.is_empty() {
+        return Err("Shortcut cannot be empty".into());
+    }
+    trimmed
+        .parse::<Shortcut>()
+        .map_err(|e| format!("Invalid shortcut: {e}"))?;
+    Ok(trimmed.to_string())
 }
 
 #[tauri::command]
@@ -59,6 +99,9 @@ fn create_clip(
     note: Option<String>,
     saved: Option<bool>,
 ) -> Result<Clip, String> {
+    if text.len() > watcher::MAX_TEXT_BYTES {
+        return Err("Clip is too large (over 2 MB)".into());
+    }
     let sensitive = platform::is_sensitive(&text);
     let kind = kind
         .filter(|k| !k.is_empty())
@@ -86,13 +129,14 @@ fn create_clip(
     let patch = ClipPatch {
         tags: Some(tags),
         note: note.filter(|n| !n.trim().is_empty()),
-        saved: saved,
+        saved,
         ..Default::default()
     };
     let updated = {
         let conn = state.db.lock().unwrap();
         db::update_clip(&conn, &clip.id, patch)?
     };
+    prune_state(&state);
     emit_changed(&app);
     Ok(updated.unwrap_or(clip))
 }
@@ -188,6 +232,21 @@ fn get_clip_image(state: State<'_, AppState>, id: String) -> Result<Option<Strin
     )))
 }
 
+fn maybe_auto_paste(app: &AppHandle, state: &AppState, auto: bool) {
+    if !auto {
+        return;
+    }
+    if let Some(panel) = app.get_webview_window("panel") {
+        let _ = panel.hide();
+    }
+    let previous = { state.previous_window.lock().unwrap().take() };
+    if let Some(hwnd) = previous {
+        platform::focus_window(hwnd);
+    }
+    std::thread::sleep(Duration::from_millis(150));
+    platform::simulate_paste();
+}
+
 #[tauri::command]
 fn paste_clip(
     app: AppHandle,
@@ -203,6 +262,7 @@ fn paste_clip(
     let Some(clip) = clip else {
         return Err("Clip not found".into());
     };
+    let settings = { state.settings.lock().unwrap().clone() };
 
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     if clip.kind == "image" {
@@ -214,21 +274,29 @@ fn paste_clip(
             let (w, h) = img.dimensions();
             let raw = img.into_raw();
             let hash = format!("img:{}", watcher::sha256_hex(&raw));
-            *state.suppress_hash.lock().unwrap() = Some(hash);
-            clipboard
-                .set_image(arboard::ImageData {
-                    width: w as usize,
-                    height: h as usize,
-                    bytes: std::borrow::Cow::Owned(raw),
-                })
-                .map_err(|e| e.to_string())?;
+            set_suppress(&state, hash);
+            let res = clipboard.set_image(arboard::ImageData {
+                width: w as usize,
+                height: h as usize,
+                bytes: std::borrow::Cow::Owned(raw),
+            });
+            if let Err(e) = res {
+                clear_suppress(&state);
+                return Err(e.to_string());
+            }
         }
     } else {
         let text = clip.text.clone();
         let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
-        *state.suppress_hash.lock().unwrap() = Some(hash);
+        set_suppress(&state, hash.clone());
         let _ = plain;
-        clipboard.set_text(text).map_err(|e| e.to_string())?;
+        if let Err(e) = clipboard.set_text(text) {
+            clear_suppress(&state);
+            return Err(e.to_string());
+        }
+        if clip.sensitive && settings.auto_clear_sensitive {
+            watcher::schedule_sensitive_clear(hash);
+        }
     }
     drop(clipboard);
 
@@ -238,13 +306,7 @@ fn paste_clip(
     }
     emit_changed(&app);
 
-    if auto {
-        if let Some(panel) = app.get_webview_window("panel") {
-            let _ = panel.hide();
-        }
-        std::thread::sleep(Duration::from_millis(90));
-        platform::simulate_paste();
-    }
+    maybe_auto_paste(&app, &state, auto);
     Ok(())
 }
 
@@ -252,8 +314,11 @@ fn paste_clip(
 fn copy_text(state: State<'_, AppState>, text: String) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
-    *state.suppress_hash.lock().unwrap() = Some(hash);
-    clipboard.set_text(text).map_err(|e| e.to_string())?;
+    set_suppress(&state, hash);
+    if let Err(e) = clipboard.set_text(text) {
+        clear_suppress(&state);
+        return Err(e.to_string());
+    }
     Ok(())
 }
 
@@ -264,18 +329,20 @@ fn paste_text(
     text: String,
     auto: bool,
 ) -> Result<(), String> {
+    let settings = { state.settings.lock().unwrap().clone() };
+    let sensitive = platform::is_sensitive(&text);
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
-    *state.suppress_hash.lock().unwrap() = Some(hash);
-    clipboard.set_text(text).map_err(|e| e.to_string())?;
-    drop(clipboard);
-    if auto {
-        if let Some(panel) = app.get_webview_window("panel") {
-            let _ = panel.hide();
-        }
-        std::thread::sleep(Duration::from_millis(90));
-        platform::simulate_paste();
+    set_suppress(&state, hash.clone());
+    if let Err(e) = clipboard.set_text(text) {
+        clear_suppress(&state);
+        return Err(e.to_string());
     }
+    drop(clipboard);
+    if sensitive && settings.auto_clear_sensitive {
+        watcher::schedule_sensitive_clear(hash);
+    }
+    maybe_auto_paste(&app, &state, auto);
     Ok(())
 }
 
@@ -322,13 +389,58 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn update_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
-    let saved = {
+fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Settings, String> {
+    let old = { state.settings.lock().unwrap().clone() };
+    let new_hotkey = validate_hotkey(&settings.hotkey)?;
+    let hotkey_changed = new_hotkey != old.hotkey;
+
+    if hotkey_changed {
+        let _ = app.global_shortcut().unregister(old.hotkey.as_str());
+        if let Err(e) = app.global_shortcut().register(new_hotkey.as_str()) {
+            let _ = app.global_shortcut().register(old.hotkey.as_str());
+            return Err(format!("Couldn't register shortcut: {e}"));
+        }
+    }
+
+    let mut next = settings;
+    next.hotkey = new_hotkey;
+    let saved = match {
         let conn = state.db.lock().unwrap();
-        db::save_settings(&conn, &settings)?
+        db::save_settings(&conn, &next)
+    } {
+        Ok(s) => s,
+        Err(e) => {
+            if hotkey_changed {
+                let _ = app.global_shortcut().unregister(next.hotkey.as_str());
+                let _ = app.global_shortcut().register(old.hotkey.as_str());
+            }
+            return Err(e);
+        }
     };
     *state.settings.lock().unwrap() = saved.clone();
+    prune_state(&state);
+    emit_changed(&app);
     Ok(saved)
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())?;
+    } else {
+        manager.disable().map_err(|e| e.to_string())?;
+    }
+    manager.is_enabled().map_err(|e| e.to_string())
 }
 
 fn show_main(app: &AppHandle) {
@@ -339,28 +451,93 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Position the Quick Panel near the cursor, clamped to the active monitor.
+fn position_panel(panel: &WebviewWindow) {
+    let cursor = match panel.cursor_position() {
+        Ok(p) => p,
+        Err(_) => {
+            let _ = panel.center();
+            return;
+        }
+    };
+    let size = panel
+        .outer_size()
+        .unwrap_or(tauri::PhysicalSize::new(820, 600));
+    let monitor = panel
+        .monitor_from_point(cursor.x, cursor.y)
+        .ok()
+        .flatten()
+        .or_else(|| panel.current_monitor().ok().flatten())
+        .or_else(|| panel.primary_monitor().ok().flatten());
+
+    let (mx, my, mw, mh) = if let Some(m) = monitor {
+        let mp = m.position();
+        let ms = m.size();
+        (mp.x as f64, mp.y as f64, ms.width as f64, ms.height as f64)
+    } else {
+        (0.0, 0.0, 1920.0, 1080.0)
+    };
+
+    let pw = size.width as f64;
+    let ph = size.height as f64;
+
+    // Horizontally centered on the cursor; vertically below it unless that would
+    // overflow the monitor, in which case place it above.
+    let mut x = cursor.x - pw / 2.0;
+    let mut y = cursor.y + 18.0;
+    if y + ph > my + mh - 10.0 {
+        y = cursor.y - ph - 18.0;
+    }
+    if y < my + 10.0 {
+        y = my + 10.0;
+    }
+
+    let min_x = mx + 10.0;
+    let max_x = mx + mw - pw - 10.0;
+    if max_x > min_x {
+        x = x.clamp(min_x, max_x);
+    } else {
+        x = mx + (mw - pw) / 2.0;
+    }
+    let min_y = my + 10.0;
+    let max_y = my + mh - ph - 10.0;
+    if max_y > min_y {
+        y = y.clamp(min_y, max_y);
+    } else {
+        y = my + 10.0;
+    }
+
+    let _ = panel.set_position(tauri::PhysicalPosition::new(
+        x.round() as i32,
+        y.round() as i32,
+    ));
+}
+
+fn show_panel_now(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window("panel") {
+        let state = app.state::<AppState>();
+        *state.previous_window.lock().unwrap() = platform::foreground_hwnd();
+        position_panel(&panel);
+        let _ = panel.show();
+        let _ = panel.set_focus();
+        let _ = panel.emit("panel-shown", ());
+    }
+}
+
 fn toggle_panel(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
         let visible = panel.is_visible().unwrap_or(false);
         if visible {
             let _ = panel.hide();
         } else {
-            let _ = panel.center();
-            let _ = panel.show();
-            let _ = panel.set_focus();
-            let _ = panel.emit("panel-shown", ());
+            show_panel_now(app);
         }
     }
 }
 
 #[tauri::command]
 fn show_panel(app: AppHandle) {
-    if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.center();
-        let _ = panel.show();
-        let _ = panel.set_focus();
-        let _ = panel.emit("panel-shown", ());
-    }
+    show_panel_now(&app);
 }
 
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
@@ -395,15 +572,30 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn run() {
-    #[cfg(target_os = "macos")]
-    let mods = Modifiers::SUPER | Modifiers::SHIFT;
-    #[cfg(not(target_os = "macos"))]
-    let mods = Modifiers::CONTROL | Modifiers::SHIFT;
-    let shortcut = Shortcut::new(Some(mods), Code::Space);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    #[test]
+    fn validates_hotkeys() {
+        assert_eq!(
+            validate_hotkey("  CommandOrControl+Shift+Space ").unwrap(),
+            "CommandOrControl+Shift+Space"
+        );
+        assert!(validate_hotkey("CmdOrCtrl+Alt+K").is_ok());
+        assert!(validate_hotkey("").is_err());
+        assert!(validate_hotkey("NotAKey").is_err());
+        assert!(validate_hotkey("Shift+KeyA+Alt").is_err());
+    }
+}
+
+pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app);
         }))
@@ -425,22 +617,38 @@ pub fn run() {
             let conn = db::open_db(&data_dir.join("stash.db"))?;
             let settings = db::get_settings(&conn);
 
-            let old_blobs = db::purge_old_history(&conn, settings.retention_days)?;
-            for b in old_blobs {
-                let _ = std::fs::remove_file(b);
-            }
-
             app.manage(AppState {
                 db: Mutex::new(conn),
                 data_dir,
                 blobs_dir,
                 settings: Mutex::new(settings),
                 suppress_hash: Mutex::new(None),
+                previous_window: Mutex::new(None),
             });
 
-            app.global_shortcut()
-                .register(shortcut)
-                .map_err(|e| e.to_string())?;
+            {
+                let state = app.state::<AppState>();
+                prune_state(&state);
+            }
+
+            // Register the configured global shortcut, falling back to the default
+            // if the stored shortcut is invalid or unavailable.
+            {
+                let state = app.state::<AppState>();
+                let desired = { state.settings.lock().unwrap().hotkey.clone() };
+                let desired_ok = validate_hotkey(&desired).is_ok()
+                    && app.global_shortcut().register(desired.as_str()).is_ok();
+                if !desired_ok {
+                    if let Err(e) = app.global_shortcut().register(DEFAULT_HOTKEY) {
+                        eprintln!("[stash] failed to register default shortcut: {e}");
+                    } else if desired != DEFAULT_HOTKEY {
+                        let mut guard = state.settings.lock().unwrap();
+                        guard.hotkey = DEFAULT_HOTKEY.to_string();
+                        let conn = state.db.lock().unwrap();
+                        let _ = db::save_settings(&conn, &guard);
+                    }
+                }
+            }
 
             setup_tray(app)?;
 
@@ -467,6 +675,8 @@ pub fn run() {
             delete_snippet,
             get_settings,
             update_settings,
+            get_autostart,
+            set_autostart,
             show_panel,
         ])
         .on_window_event(|window, event| match event {

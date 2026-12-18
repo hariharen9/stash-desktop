@@ -143,9 +143,87 @@ pub fn foreground_info() -> (Option<String>, Option<String>) {
     }
 }
 
+#[cfg(target_os = "windows")]
+pub fn foreground_hwnd() -> Option<isize> {
+    unsafe {
+        let hwnd = windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow();
+        if hwnd.is_null() {
+            None
+        } else {
+            Some(hwnd as isize)
+        }
+    }
+}
+
 #[cfg(not(target_os = "windows"))]
+pub fn foreground_hwnd() -> Option<isize> {
+    None
+}
+
+#[cfg(target_os = "windows")]
+pub fn focus_window(hwnd: isize) -> bool {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    unsafe { SetForegroundWindow(hwnd as HWND) != 0 }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn focus_window(_hwnd: isize) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
 pub fn foreground_info() -> (Option<String>, Option<String>) {
+    use std::process::Command;
+    let script = r#"tell application "System Events"
+  set frontApp to first application process whose frontmost is true
+  set appName to name of frontApp
+  try
+    set winName to name of front window of frontApp
+  on error
+    set winName to ""
+  end try
+  return appName & linefeed & winName
+end tell"#;
+    let output = Command::new("osascript").args(["-e", script]).output();
+    if let Ok(out) = output {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let mut lines = text.lines();
+            let app = lines
+                .next()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let window = lines
+                .next()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            return (app, window);
+        }
+    }
     (None, None)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn foreground_info() -> (Option<String>, Option<String>) {
+    use std::process::Command;
+    let output = |args: &[&str]| -> Option<String> {
+        Command::new("xdotool")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    let window_title = output(&["getactivewindow", "getwindowname"]);
+    let app = output(&["getactivewindow", "getwindowpid"])
+        .and_then(|pid| pid.parse::<u32>().ok())
+        .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    (app, window_title)
 }
 
 #[cfg(target_os = "windows")]

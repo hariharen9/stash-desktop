@@ -23,10 +23,10 @@ import {
 } from "lucide-react";
 import {
   api,
-  getWindowLabel,
   hideCurrentWindow,
   isTauri,
   mockGetClipboard,
+  onClipboardSkipped,
   onPanelShown,
   openUrl,
   startWindowDrag,
@@ -42,7 +42,7 @@ import {
   isUrl,
   normalizeUrl,
 } from "../lib/detect";
-import { formatDateTime, timeAgo } from "../lib/format";
+import { formatDateTime, formatHotkey, timeAgo } from "../lib/format";
 import { filterClips, splitHighlight } from "../lib/search";
 import { expandSnippet, snippetPreview } from "../lib/snippet";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
@@ -327,6 +327,11 @@ export function QuickPanel({
   useEffect(() => {
     focusSearch();
   }, [focusSearch]);
+
+  useEffect(() => {
+    const off = onClipboardSkipped((reason) => showToast(reason));
+    return off;
+  }, [showToast]);
 
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(".panel-row.active");
@@ -663,7 +668,7 @@ export function QuickPanel({
       </div>
       <div className="row gap-6">
         <span className="hotkey-hint">
-          <Kbd>Ctrl/⌘</Kbd> <Kbd>Shift</Kbd> <Kbd>Space</Kbd>
+          <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
         </span>
         {!embedded && (
           <button

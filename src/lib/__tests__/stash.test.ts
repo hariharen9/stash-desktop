@@ -8,7 +8,7 @@ import {
   isUrl,
   normalizeUrl,
 } from "../detect";
-import { colorToHex, formatBytes, isLightHex, timeAgo } from "../format";
+import { colorToHex, formatBytes, formatHotkey, isLightHex, timeAgo } from "../format";
 import { collectSources, collectTags, countForFilter, filterClips } from "../search";
 import { expandSnippet } from "../snippet";
 import { runTransform, suggestedTransforms } from "../transform";
@@ -86,6 +86,12 @@ describe("format helpers", () => {
     expect(timeAgo(now - 2 * 3_600_000, now)).toBe("2h ago");
     expect(isLightHex("#ffd93d")).toBe(true);
     expect(isLightHex("#161616")).toBe(false);
+  });
+
+  it("formats stored hotkeys for display", () => {
+    expect(formatHotkey("CmdOrCtrl+Shift+Space")).toBe("Ctrl/⌘ + Shift + Space");
+    expect(formatHotkey("CommandOrControl+Alt+KeyK")).toBe("Ctrl/⌘ + Alt + K");
+    expect(formatHotkey("Super+Digit1")).toBe("⌘ + 1");
   });
 });
 

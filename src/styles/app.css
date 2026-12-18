@@ -1154,11 +1154,14 @@ button.tag-pill:hover {
 .side-quick {
   width: 100%;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  row-gap: 3px;
   font-size: 12.5px;
   padding: 7px 9px;
 }
 .side-quick kbd {
-  font-size: 9px;
+  margin-left: auto;
+  font-size: 8.5px;
   padding: 0 3px;
   border-width: 1.5px;
   background: var(--card);

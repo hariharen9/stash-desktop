@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Database, Trash2 } from "lucide-react";
-import { formatBytes } from "../lib/format";
+import { Database, Keyboard, Trash2 } from "lucide-react";
+import { api } from "../lib/api";
+import { formatBytes, formatHotkey } from "../lib/format";
 import { ACCENT_PALETTE, type Clip, type Settings } from "../lib/types";
 import { Sheet } from "./ui";
 
@@ -17,17 +18,72 @@ export function SettingsSheet({
   open: boolean;
   onClose: () => void;
   settings: Settings;
-  update: (patch: Partial<Settings>) => Promise<void>;
+  update: (patch: Partial<Settings>) => Promise<string | null>;
   clips: Clip[];
   onClearHistory: () => void;
   onEmptyTrash: () => void;
   onToast: (msg: string) => void;
 }) {
   const [ignoreText, setIgnoreText] = useState(settings.ignoreApps.join("\n"));
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [recording, setRecording] = useState(false);
 
   useEffect(() => {
     setIgnoreText(settings.ignoreApps.join("\n"));
   }, [settings.ignoreApps, open]);
+
+  useEffect(() => {
+    if (!open) {
+      setRecording(false);
+      return;
+    }
+    void api
+      .getAutostart()
+      .then(setAutostart)
+      .catch(() => setAutostart(false));
+  }, [open]);
+
+  // Capture the next key combo while recording a new global shortcut.
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (ev: KeyboardEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.key === "Escape") {
+        setRecording(false);
+        return;
+      }
+      if (["Control", "Shift", "Alt", "Meta"].includes(ev.key)) return;
+      const parts: string[] = [];
+      if (ev.ctrlKey || ev.metaKey) parts.push("CommandOrControl");
+      if (ev.altKey) parts.push("Alt");
+      if (ev.shiftKey) parts.push("Shift");
+      if (parts.length === 0) {
+        onToast("Hold Ctrl/Cmd, Alt, or Shift plus a key");
+        return;
+      }
+      const keyCode = ev.code && ev.code !== "Unidentified" ? ev.code : ev.key;
+      parts.push(keyCode);
+      const combo = parts.join("+");
+      setRecording(false);
+      void update({ hotkey: combo }).then((err) => {
+        if (err) onToast(err);
+        else onToast(`Shortcut set to ${formatHotkey(combo)}`);
+      });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [recording, update, onToast]);
+
+  const toggleAutostart = async (enabled: boolean) => {
+    try {
+      const actual = await api.setAutostart(enabled);
+      setAutostart(actual);
+      onToast(actual ? "Stash will launch at login" : "Launch at login disabled");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Couldn't change launch at login");
+    }
+  };
 
   const totalBytes = clips.reduce((sum, c) => sum + (c.sizeBytes || 0), 0);
   const savedCount = clips.filter((c) => c.saved && !c.trashedAt).length;
@@ -118,9 +174,10 @@ export function SettingsSheet({
               onChange={(e) => void update({ autoClearSensitive: e.target.checked })}
             />
             <span>
-              <strong>Mark sensitive clips and mask them</strong>
+              <strong>Auto-clear sensitive clipboard</strong>
               <span className="mut small block">
-                Sensitive items are hidden behind a reveal button in lists and previews.
+                Clears sensitive text from the OS clipboard after 30s and auto-expires
+                unsaved sensitive clips after 60s. Sensitive items are always masked.
               </span>
             </span>
           </label>
@@ -210,13 +267,33 @@ export function SettingsSheet({
         </section>
 
         <section className="set-sec">
-          <div className="set-sec-ttl">Global Shortcut</div>
+          <div className="set-sec-ttl">Startup & Shortcut</div>
           <div className="row gap-8 wrap">
-            <span className="kbd-display">{settings.hotkey}</span>
-            <span className="mut small">
-              Opens the Quick Panel from any app.
-            </span>
+            <span className="kbd-display">{formatHotkey(settings.hotkey)}</span>
+            <button
+              type="button"
+              className={`btn tiny${recording ? " pri" : ""}`}
+              onClick={() => setRecording((r) => !r)}
+            >
+              <Keyboard size={13} />
+              {recording ? "Press keys… (Esc to cancel)" : "Record shortcut"}
+            </button>
+            <span className="mut small">Opens the Quick Panel from any app.</span>
           </div>
+          <label className="toggle-row" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={autostart ?? false}
+              disabled={autostart === null}
+              onChange={(e) => void toggleAutostart(e.target.checked)}
+            />
+            <span>
+              <strong>Launch Stash at login</strong>
+              <span className="mut small block">
+                Starts quietly in the tray when you sign in.
+              </span>
+            </span>
+          </label>
           <p className="mut small" style={{ marginTop: 8 }}>
             Clipboard watcher runs in the background. Data stays on this device in
             SQLite — no account, no cloud required.

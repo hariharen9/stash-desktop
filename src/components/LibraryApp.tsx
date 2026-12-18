@@ -27,6 +27,7 @@ import {
   api,
   isTauri,
   openUrl,
+  onClipboardSkipped,
   onPanelShown,
 } from "../lib/api";
 import {
@@ -37,7 +38,7 @@ import {
   isUrl,
   normalizeUrl,
 } from "../lib/detect";
-import { dayLabel, timeAgo } from "../lib/format";
+import { dayLabel, formatHotkey, timeAgo } from "../lib/format";
 import {
   collectSources,
   collectTags,
@@ -316,6 +317,11 @@ export function LibraryApp() {
     if (detailId && !detailClip) setDetailId(null);
   }, [detailId, detailClip]);
 
+  useEffect(() => {
+    const off = onClipboardSkipped((reason) => showToast(reason));
+    return off;
+  }, [showToast]);
+
   const updateClip = useCallback(
     async (id: string, patch: ClipPatch, msg?: string) => {
       try {
@@ -494,7 +500,7 @@ export function LibraryApp() {
         <button type="button" className="btn pri side-quick" onClick={openQuickPanel}>
           <Zap size={16} /> Quick Panel
           <span className="sp" />
-          <Kbd>⌘⇧Space</Kbd>
+          <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
         </button>
 
         <nav className="side-nav">

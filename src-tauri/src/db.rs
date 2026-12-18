@@ -522,6 +522,88 @@ pub fn purge_old_history(conn: &Connection, retention_days: i64) -> Result<Vec<S
     Ok(blobs)
 }
 
+/// Keep only the newest `max_history` unsaved, unpinned, non-trashed clips.
+/// Saved, pinned, and trashed clips are never removed by the history cap.
+pub fn enforce_history_limit(conn: &Connection, max_history: i64) -> Result<Vec<String>, String> {
+    if max_history <= 0 {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<(String, Option<String>)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, blob_path FROM clips WHERE saved = 0 AND pinned = 0 AND trashed_at IS NULL ORDER BY last_used_at DESC, created_at DESC LIMIT -1 OFFSET ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map(params![max_history], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in mapped {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+
+    let mut blobs = Vec::new();
+    for (id, blob) in rows {
+        conn.execute("DELETE FROM clips WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        fts_delete(conn, &id);
+        if let Some(b) = blob {
+            blobs.push(b);
+        }
+    }
+    Ok(blobs)
+}
+
+/// Auto-expire unsaved, unpinned sensitive clips older than `ttl_ms` since last use.
+pub fn purge_expired_sensitive(conn: &Connection, ttl_ms: i64) -> Result<Vec<String>, String> {
+    if ttl_ms <= 0 {
+        return Ok(Vec::new());
+    }
+    let cutoff = now_ms() - ttl_ms;
+    let rows: Vec<(String, Option<String>)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, blob_path FROM clips WHERE sensitive = 1 AND saved = 0 AND pinned = 0 AND trashed_at IS NULL AND last_used_at < ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map(params![cutoff], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in mapped {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+
+    let mut blobs = Vec::new();
+    for (id, blob) in rows {
+        conn.execute("DELETE FROM clips WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        fts_delete(conn, &id);
+        if let Some(b) = blob {
+            blobs.push(b);
+        }
+    }
+    Ok(blobs)
+}
+
+/// Count how many clips still reference a blob path (used before deleting blob files).
+pub fn blob_ref_count(conn: &Connection, blob_path: &str) -> i64 {
+    conn.query_row(
+        "SELECT COUNT(*) FROM clips WHERE blob_path = ?1",
+        params![blob_path],
+        |r| r.get(0),
+    )
+    .unwrap_or(0)
+}
+
 // ---------- Snippets ----------
 
 pub fn list_snippets(conn: &Connection) -> Result<Vec<Snippet>, String> {
@@ -747,5 +829,116 @@ mod tests {
         let loaded = get_settings(&conn);
         assert_eq!(loaded.theme, "dark");
         assert_eq!(loaded.retention_days, 30);
+    }
+
+    #[test]
+    fn enforces_max_history_but_keeps_saved_and_pinned() {
+        let conn = memory_db();
+        let (old, _) = insert_or_bump_clip(&conn, sample("old", "text", "txt:old")).unwrap();
+        let (saved, _) = insert_or_bump_clip(&conn, sample("saved", "text", "txt:saved")).unwrap();
+        let (pinned, _) =
+            insert_or_bump_clip(&conn, sample("pinned", "text", "txt:pinned")).unwrap();
+        let (new, _) = insert_or_bump_clip(&conn, sample("new", "text", "txt:new")).unwrap();
+        update_clip(
+            &conn,
+            &saved.id,
+            ClipPatch {
+                saved: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        update_clip(
+            &conn,
+            &pinned.id,
+            ClipPatch {
+                pinned: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![1000, old.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![2000, saved.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![3000, pinned.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![4000, new.id],
+        )
+        .unwrap();
+
+        // Limit 2 applies only to unsaved, unpinned clips: "old" and "new" are the
+        // only candidates, so nothing is deleted until limit drops to 1.
+        let _ = enforce_history_limit(&conn, 2).unwrap();
+        let ids_after_two: Vec<String> = list_clips(&conn, Some("all"), None, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert!(ids_after_two.contains(&old.id));
+        let _ = enforce_history_limit(&conn, 1).unwrap();
+        let ids: Vec<String> = list_clips(&conn, Some("all"), None, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert!(!ids.contains(&old.id));
+        assert!(ids.contains(&new.id));
+        assert!(ids.contains(&saved.id));
+        assert!(ids.contains(&pinned.id));
+    }
+
+    #[test]
+    fn expires_unsaved_sensitive_clips_only() {
+        let conn = memory_db();
+        let mut sensitive_new = sample("sk-1234567890abcdefghijklmnop", "text", "txt:s1");
+        sensitive_new.sensitive = true;
+        let (new_clip, _) = insert_or_bump_clip(&conn, sensitive_new).unwrap();
+        let mut sensitive_old = sample("password=supersecretvalue", "text", "txt:s2");
+        sensitive_old.sensitive = true;
+        let (old_clip, _) = insert_or_bump_clip(&conn, sensitive_old).unwrap();
+        let mut sensitive_saved = sample("password=savedsecretvalue", "text", "txt:s3");
+        sensitive_saved.sensitive = true;
+        let (saved_clip, _) = insert_or_bump_clip(&conn, sensitive_saved).unwrap();
+        update_clip(
+            &conn,
+            &saved_clip.id,
+            ClipPatch {
+                saved: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![now_ms() - 120_000, old_clip.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![now_ms() - 120_000, saved_clip.id],
+        )
+        .unwrap();
+
+        let _ = purge_expired_sensitive(&conn, 60_000).unwrap();
+        let ids: Vec<String> = list_clips(&conn, Some("all"), None, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert!(ids.contains(&new_clip.id));
+        assert!(!ids.contains(&old_clip.id));
+        assert!(ids.contains(&saved_clip.id));
     }
 }

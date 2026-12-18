@@ -15,8 +15,9 @@ A native, local-first clipboard manager and information library for Windows, mac
 - **Background watcher** captures text, links, code, JSON, colors, and images/screenshots from any app.
 - **Deduplication** collapses repeated copies into one clip with a `×N` usage counter and last-used timestamp.
 - **Context** records the source app and window title (Windows foreground detection built in; extensible per-platform).
-- **Sensitive firewall** masks detected API keys, JWTs, private keys, and password assignments behind a reveal button; password managers are ignored by default (1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, Enpass, Keeper, NordPass, Keychain Access).
+- **Sensitive firewall** masks detected API keys, JWTs, private keys, and password assignments behind a reveal button; password managers are ignored by default (1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, Enpass, Keeper, NordPass, Keychain Access). Optional **auto-clear** clears sensitive text from the OS clipboard after 30s and auto-expires unsaved sensitive clips after 60s.
 - **Per-app ignore rules** configurable in Settings.
+- **Edge-case guards**: empty/whitespace copies ignored, text over 2 MB skipped with a toast, images over ~40 MP skipped, duplicate content collapsed with `×N` usage counts, and Stash's own clipboard writes are suppressed so pastes never loop back into history.
 - **Rich detection**: 14+ link kinds (YouTube with timestamps, GitHub, X, Reddit, HN, Stack Overflow, npm, PyPI, Spotify, Vimeo, Figma, Wikipedia, PDFs, images), code language detection, checklist rendering with clickable `- [ ]` items, color swatches with HEX/RGB/HSL conversion.
 
 ### Quick Panel — the hero surface
@@ -29,7 +30,7 @@ A native, local-first clipboard manager and information library for Windows, mac
 - **Snippets** appear in the panel too; placeholders expand at paste time.
 
 ### Library — the information layer
-- **History vs Saved**: unsaved history can auto-expire or be cleared without touching saved/pinned clips.
+- **History vs Saved**: unsaved history can auto-expire, be capped by **max history items**, or be cleared without touching saved/pinned clips.
 - **Timeline** grouped by Pinned / Today / Yesterday / date, plus a **table view**.
 - **Tags** (with deterministic pastel colors), **notes**, **workflow statuses** (Shortlisted / Follow up / Done / Passed), **pin**, **save**, **archive**, **trash** with undo, and **permanent delete**.
 - **Capture bar** for saving notes/links/colors straight to the library with inline `#tags`.
@@ -48,8 +49,8 @@ Built-in chainable transforms with content-aware suggestions:
 ### Privacy & storage
 - **100% local-first**: SQLite database + content-addressed PNG blob store in the OS app-data directory. No account, no cloud, no telemetry.
 - Password-manager-aware and sensitive-content-aware by default.
-- Retention controls: auto-expire unsaved history (7/30/90/365 days or never), max history size.
-- Saved/pinned items are protected from history cleanup.
+- Retention controls: auto-expire unsaved history (7/30/90/365 days or never), **enforced max history cap** (oldest unsaved/unpinned clips trimmed), and sensitive auto-clear/expiry.
+- Saved/pinned items are protected from history cleanup and the history cap.
 
 ---
 
@@ -88,8 +89,10 @@ stash-desktop/
 ```
 
 ### Native engine details
-- **Clipboard watcher**: Windows uses `GetClipboardSequenceNumber` for cheap change detection; other platforms poll at ~320 ms. Text and images are read via `arboard`; images are encoded to PNG, hashed with SHA-256, stored in `blobs/`, and given a resized thumbnail data URL.
-- **Paste-back**: writes the chosen clip back to the clipboard with a suppression hash so Stash doesn't re-record its own paste, hides the panel, then sends Ctrl+V (Cmd+V on macOS) via `enigo`; Linux falls back to `xdotool` when available.
+- **Clipboard watcher**: Windows uses `GetClipboardSequenceNumber` for cheap change detection; other platforms poll at ~320 ms. Text and images are read via `arboard`; images are encoded to PNG, hashed with SHA-256, stored in `blobs/`, and given a resized thumbnail data URL. Source app/window is read via Win32 on Windows, `osascript`/System Events on macOS, and `xdotool` on X11/Linux.
+- **Paste-back**: writes the chosen clip back to the clipboard with a time-limited suppression hash so Stash doesn't re-record its own paste, hides the panel, restores focus to the previous OS window (Windows), then sends Ctrl+V (Cmd+V on macOS) via `enigo`; Linux falls back to `xdotool` when available.
+- **Quick Panel positioning**: appears near the cursor, clamped to the active monitor (falls back to centered if cursor info is unavailable).
+- **Shortcut & startup**: global shortcut is configurable from Settings (record a new combo; validated and re-registered live with rollback on failure) and launch-at-login is supported through `tauri-plugin-autostart`.
 - **Database**: SQLite (bundled) with WAL mode, a `clips` table, `clips_fts` FTS5 index with LIKE fallback, `snippets`, and `settings`.
 - **Tray + global shortcut**: `Ctrl/⌘ + Shift + Space` toggles the Quick Panel; tray menu opens the Library, Quick Panel, or quits. Closing the main window hides it to tray in release builds.
 - **Frontend browser mode**: `src/lib/api.ts` includes a fully functional localStorage-backed mock backend, so the UI can be developed and previewed in a normal browser without Rust.
@@ -140,7 +143,7 @@ Stored in the OS app-data directory for `space.hariharen.stash`:
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/⌘ + Shift + Space` | Toggle Quick Panel from anywhere |
+| `Ctrl/⌘ + Shift + Space` (configurable) | Toggle Quick Panel from anywhere |
 | `↑` / `↓` | Navigate clips |
 | `Enter` | Paste selected clip into previous app |
 | `Shift + Enter` | Paste as plain text |
@@ -158,8 +161,8 @@ In the library, click any card for the detail sheet; checkboxes inside notes are
 ## 🗺️ Roadmap
 
 **Shipped in this build**
-- Tauri 2 shell, tray, global shortcut, frameless Quick Panel, Library window
-- Native clipboard watcher (text + images), dedupe, source app/window on Windows, sensitive detection, ignore apps, retention
+- Tauri 2 shell, tray, configurable global shortcut, launch at login, cursor-positioned frameless Quick Panel, Library window
+- Native clipboard watcher (text + images), dedupe, source app/window on Windows/macOS/Linux, sensitive detection + auto-clear/expiry, ignore apps, retention, enforced max-history cap, size/edge-case guards
 - SQLite + FTS5, snippets, settings, paste stack, transforms, rich previews, tags, notes, statuses, trash/undo, table view, browser mock mode, unit tests
 
 **Next**

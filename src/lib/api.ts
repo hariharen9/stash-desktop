@@ -475,8 +475,28 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
     }
     case "update_settings": {
       db.settings = { ...DEFAULT_SETTINGS, ...(args.settings as Settings) };
+      // Mirror the Rust history cap: keep the newest unsaved, unpinned clips.
+      const limit = db.settings.maxHistory;
+      if (limit > 0) {
+        const candidates = db.clips
+          .filter((c) => !c.saved && !c.pinned && !c.trashedAt)
+          .sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+        const removeIds = new Set(candidates.slice(limit).map((c) => c.id));
+        if (removeIds.size > 0) {
+          db.clips = db.clips.filter((c) => !removeIds.has(c.id));
+        }
+      }
       saveMock(db);
+      emitMock();
       return db.settings as unknown as T;
+    }
+    case "get_autostart": {
+      return (localStorage.getItem("stash-desktop-autostart") === "1") as unknown as T;
+    }
+    case "set_autostart": {
+      const enabled = Boolean(args.enabled);
+      localStorage.setItem("stash-desktop-autostart", enabled ? "1" : "0");
+      return enabled as unknown as T;
     }
     case "show_panel": {
       window.dispatchEvent(new CustomEvent("stash-open-panel"));
@@ -570,6 +590,12 @@ export const api = {
   updateSettings(settings: Settings): Promise<Settings> {
     return call<Settings>("update_settings", { settings });
   },
+  getAutostart(): Promise<boolean> {
+    return call<boolean>("get_autostart");
+  },
+  setAutostart(enabled: boolean): Promise<boolean> {
+    return call<boolean>("set_autostart", { enabled });
+  },
   showPanel(): Promise<void> {
     return call<void>("show_panel");
   },
@@ -601,6 +627,20 @@ export function onPanelShown(cb: () => void): () => void {
   let unlisten: UnlistenFn | undefined;
   let cancelled = false;
   void listen("panel-shown", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onClipboardSkipped(cb: (reason: string) => void): () => void {
+  if (!isTauri()) return () => {};
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen<string>("clipboard-skipped", (event) => cb(event.payload)).then((fn) => {
     if (cancelled) fn();
     else unlisten = fn;
   });

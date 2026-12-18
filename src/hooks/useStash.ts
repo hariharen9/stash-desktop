@@ -100,14 +100,18 @@ export function useStashSettings() {
   }, [settings.theme, settings.accent]);
 
   const update = useCallback(
-    async (patch: Partial<Settings>) => {
+    async (patch: Partial<Settings>): Promise<string | null> => {
+      const previous = settings;
       let next: Settings = { ...settings, ...patch };
       setSettings(next);
       try {
         next = await api.updateSettings(next);
         setSettings(next);
+        return null;
       } catch (err) {
+        setSettings(previous);
         console.error("Failed to update settings", err);
+        return err instanceof Error ? err.message : "Couldn't update settings";
       }
     },
     [settings],
