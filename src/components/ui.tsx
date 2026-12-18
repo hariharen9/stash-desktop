@@ -1,21 +1,22 @@
 import { useEffect, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Inbox, X } from "lucide-react";
 import { effectiveKind } from "../lib/detect";
 import { tagColor } from "../lib/format";
 import type { ToastState } from "../hooks/useStash";
 import type { ClipKind } from "../lib/types";
+import { KindIcon } from "./icons";
 
 export const KIND_STYLES: Record<
   ClipKind,
-  { label: string; color: string; icon: string }
+  { label: string; color: string }
 > = {
-  text: { label: "text", color: "#8ce99a", icon: "≡" },
-  link: { label: "link", color: "#74c0fc", icon: "↗" },
-  image: { label: "image", color: "#ff7eb6", icon: "▧" },
-  code: { label: "code", color: "#d0bfff", icon: "⌘" },
-  color: { label: "color", color: "#ffd93d", icon: "◉" },
-  table: { label: "table", color: "#ffa94d", icon: "▦" },
-  files: { label: "files", color: "#c0eb75", icon: "📁" },
+  text: { label: "text", color: "#8ce99a" },
+  link: { label: "link", color: "#74c0fc" },
+  image: { label: "image", color: "#ff7eb6" },
+  code: { label: "code", color: "#d0bfff" },
+  color: { label: "color", color: "#ffd93d" },
+  table: { label: "table", color: "#ffa94d" },
+  files: { label: "files", color: "#c0eb75" },
 };
 
 export function KindBadge({ clip }: { clip: { kind: ClipKind; text: string } }) {
@@ -23,7 +24,8 @@ export function KindBadge({ clip }: { clip: { kind: ClipKind; text: string } }) 
   const style = KIND_STYLES[kind] ?? KIND_STYLES.text;
   return (
     <span className="kind-badge" style={{ background: style.color }}>
-      {style.icon} {style.label}
+      <KindIcon kind={kind} size={11} />
+      {style.label}
     </span>
   );
 }
@@ -66,7 +68,7 @@ export function TagPill({
             onRemove();
           }}
         >
-          ×
+          <X size={10} strokeWidth={3} />
         </span>
       )}
     </Comp>
@@ -85,8 +87,17 @@ export function Toast({
   onDismiss: () => void;
 }) {
   if (!toast) return null;
+  const isError =
+    /couldn't|failed|error|wrong|not found|too large|locked|unavailable|invalid/i.test(
+      toast.message,
+    );
   return (
     <div className="toast" role="status" key={toast.id}>
+      {isError ? (
+        <AlertCircle size={16} color="#ff8787" strokeWidth={2.5} />
+      ) : (
+        <CheckCircle2 size={16} color="#8ce99a" strokeWidth={2.5} />
+      )}
       <span>{toast.message}</span>
       {toast.actionLabel && (
         <button
@@ -151,14 +162,18 @@ export function EmptyState({
   title,
   body,
   action,
+  icon,
 }: {
   title: string;
   body: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
     <div className="empty-state">
-      <div className="empty-mark">◒</div>
+      <div className="empty-mark">
+        {icon ?? <Inbox size={30} color="#f08c00" strokeWidth={2} />}
+      </div>
       <h3>{title}</h3>
       <p>{body}</p>
       {action}

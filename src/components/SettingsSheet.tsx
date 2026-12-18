@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Database, Keyboard, PackageOpen, Trash2 } from "lucide-react";
+import { Database, Keyboard, Monitor, Moon, PackageOpen, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatBytes, formatHotkey } from "../lib/format";
 import { ACCENT_PALETTE, type Clip, type Settings } from "../lib/types";
@@ -175,7 +175,19 @@ export function SettingsSheet({
                 className={`chip${settings.theme === theme ? " on" : ""}`}
                 onClick={() => void update({ theme })}
               >
-                {theme === "light" ? "☀ Light" : theme === "dark" ? "☾ Dark" : "◐ Auto"}
+                {theme === "light" ? (
+                  <>
+                    <Sun size={14} color="#f08c00" /> Light
+                  </>
+                ) : theme === "dark" ? (
+                  <>
+                    <Moon size={14} color="#7950f2" /> Dark
+                  </>
+                ) : (
+                  <>
+                    <Monitor size={14} color="#1c7ed6" /> Auto
+                  </>
+                )}
               </button>
             ))}
           </div>

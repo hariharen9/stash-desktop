@@ -58,7 +58,7 @@ export function SnippetsView({
     try {
       await api.saveSnippet(editing.id, title, body);
       setEditing(null);
-      onToast(editing.id ? "Snippet updated ✓" : "Snippet created ✓");
+      onToast(editing.id ? "Snippet updated" : "Snippet created");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Couldn't save snippet");
     }
@@ -78,7 +78,7 @@ export function SnippetsView({
     const expanded = expandSnippet(snippet.body, { clipboard: mockGetClipboard() });
     try {
       await api.pasteText(expanded, false);
-      onToast("Expanded snippet copied ⧉");
+      onToast("Expanded snippet copied");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Copy failed");
     }
@@ -86,7 +86,7 @@ export function SnippetsView({
 
   const copyRaw = async (snippet: Snippet) => {
     await api.copyText(snippet.body);
-    onToast("Copied raw snippet ⧉");
+    onToast("Copied raw snippet");
   };
 
   return (
@@ -119,7 +119,7 @@ export function SnippetsView({
             <div className="card snippet-card" key={snippet.id}>
               <div className="row gap-8">
                 <span className="kind-badge" style={{ background: "#ffd93d" }}>
-                  ✦ snippet
+                  <Sparkles size={11} color="#7a4a00" /> snippet
                 </span>
                 <h3>{snippet.title}</h3>
               </div>

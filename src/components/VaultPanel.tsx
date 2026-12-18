@@ -224,7 +224,7 @@ export function VaultPanel({
     const ok = await vault.unlock(passphrase);
     if (ok) {
       setPassphrase("");
-      onToast("Vault unlocked 🔓");
+      onToast("Vault unlocked");
     }
   };
 
@@ -239,10 +239,10 @@ export function VaultPanel({
       if (ok) {
         onToast(
           keepOpen
-            ? "Copied from vault ⧉"
+            ? "Copied from vault"
             : plain
-              ? "Pasted plain from vault 🔒"
-              : "Pasted from vault 🔒",
+              ? "Pasted plain from vault"
+              : "Pasted from vault",
         );
       } else {
         onToast("Couldn't paste from vault — unlock again if it auto-locked");
@@ -254,7 +254,7 @@ export function VaultPanel({
   const copySelected = useCallback(async () => {
     if (!selected) return;
     const ok = await vault.pasteItem(selected.id, false, false);
-    if (ok) onToast("Copied from vault ⧉");
+    if (ok) onToast("Copied from vault");
     else onToast("Couldn't copy from vault — unlock again if it auto-locked");
   }, [selected, vault, onToast]);
 
@@ -291,7 +291,7 @@ export function VaultPanel({
         ev.preventDefault();
         if (selected) {
           void vault.setPinned(selected.id, !selected.pinned).then((ok) => {
-            if (ok) onToast(selected.pinned ? "Unpinned" : "Pinned 📌");
+            if (ok) onToast(selected.pinned ? "Unpinned" : "Pinned");
           });
         }
       }
@@ -387,7 +387,7 @@ export function VaultPanel({
           <button
             type="button"
             className="btn tiny"
-            onClick={() => void vault.lock().then(() => onToast("Vault locked 🔒"))}
+            onClick={() => void vault.lock().then(() => onToast("Vault locked"))}
           >
             <Lock size={12} /> Lock
           </button>
@@ -449,7 +449,7 @@ export function VaultPanel({
                   title={selected.pinned ? "Unpin" : "Pin"}
                   onClick={() =>
                     void vault.setPinned(selected.id, !selected.pinned).then((ok) => {
-                      if (ok) onToast(selected.pinned ? "Unpinned" : "Pinned 📌");
+                      if (ok) onToast(selected.pinned ? "Unpinned" : "Pinned");
                     })
                   }
                 >
@@ -503,7 +503,9 @@ export function VaultPanel({
             </div>
           ) : (
             <div className="preview-empty">
-              <div className="empty-mark">🔒</div>
+              <div className="empty-mark">
+                <Lock size={28} color="#f08c00" />
+              </div>
               <p className="mut">Select a vault item to preview and paste.</p>
             </div>
           )}

@@ -87,7 +87,7 @@ export function HelpSheet({
               <strong>Unsaved</strong> clips are your automatic stream;{" "}
               <strong>Saved</strong> clips are your permanent library.
             </li>
-            <li>Keep any clip with ★ Save — clearing unsaved history never touches it.</li>
+            <li>Keep any clip with Save — clearing unsaved history never touches it.</li>
             <li>Organize with tags, annotations, statuses, workspaces, snooze/resurface, and transforms.</li>
             <li>Auto-tag rules (domain / keyword), import/export, and Snippets with placeholders.</li>
             <li>

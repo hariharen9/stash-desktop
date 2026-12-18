@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlarmClock,
   Archive,
   ArrowUpRight,
   Clipboard,
@@ -98,7 +99,7 @@ export function DetailSheet({
     try {
       return runTransform(transformId, text);
     } catch (err) {
-      return `⚠ ${err instanceof Error ? err.message : "Transform failed"}`;
+      return `Error: ${err instanceof Error ? err.message : "Transform failed"}`;
     }
   }, [transformId, text, clip.kind]);
 
@@ -113,7 +114,7 @@ export function DetailSheet({
         status,
         workspaceId,
       },
-      "Changes saved ✓",
+      "Changes saved",
     );
     setDirty(false);
   };
@@ -122,7 +123,7 @@ export function DetailSheet({
     setOcrBusy(true);
     try {
       const result = await api.ocrClip(clip.id);
-      onToast(result ? "OCR text extracted ✓" : "No text found in image");
+      onToast(result ? "OCR text extracted" : "No text found in image");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "OCR failed");
     } finally {
@@ -141,12 +142,12 @@ export function DetailSheet({
 
   const snooze = async (ts?: number) => {
     if (ts === undefined) {
-      await onUpdate(clip.id, { clearSnooze: true }, "Unsnoozed ✓");
+      await onUpdate(clip.id, { clearSnooze: true }, "Unsnoozed");
     } else {
       await onUpdate(
         clip.id,
         { snoozedUntil: ts },
-        `Snoozed until ${formatSnoozeUntil(ts)} ⏰`,
+        `Snoozed until ${formatSnoozeUntil(ts)}`,
       );
     }
   };
@@ -163,9 +164,9 @@ export function DetailSheet({
   };
 
   const copyTransformed = async () => {
-    if (!transformed || transformed.startsWith("⚠")) return;
+    if (!transformed || transformed.startsWith("Error: ")) return;
     await api.copyText(transformed);
-    onToast("Copied transformed text ⧉");
+    onToast("Copied transformed text");
   };
 
   return (
@@ -191,7 +192,7 @@ export function DetailSheet({
             )}
             {clip.sensitive && (
               <span className="pill" style={{ background: "#ffc9c9" }}>
-                🔒 Sensitive
+                <Lock size={12} /> Sensitive
               </span>
             )}
             <span className="sp" />
@@ -203,7 +204,7 @@ export function DetailSheet({
                 void onUpdate(
                   clip.id,
                   { pinned: !clip.pinned },
-                  clip.pinned ? "Unpinned" : "Pinned 📌",
+                  clip.pinned ? "Unpinned" : "Pinned",
                 )
               }
             >
@@ -217,7 +218,7 @@ export function DetailSheet({
                 void onUpdate(
                   clip.id,
                   { saved: !clip.saved },
-                  clip.saved ? "Removed from Saved" : "Saved ★",
+                  clip.saved ? "Removed from Saved" : "Saved",
                 )
               }
             >
@@ -353,7 +354,7 @@ export function DetailSheet({
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => void api.pasteClip(clip.id, false, false).then(() => onToast("Copied ⧉"))}
+                      onClick={() => void api.pasteClip(clip.id, false, false).then(() => onToast("Copied"))}
                     >
                       <Copy size={15} /> Copy
                     </button>
@@ -396,7 +397,7 @@ export function DetailSheet({
                       className="btn tiny"
                       onClick={() => void snooze(p.ts)}
                     >
-                      ⏰ {p.shortLabel}
+                      <AlarmClock size={13} /> {p.shortLabel}
                     </button>
                   ))}
                   {clip.snoozedUntil !== undefined && (

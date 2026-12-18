@@ -454,7 +454,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
             55,
         );
         c.title = Some("3 BHK Lake View Apartment — 99acres".into());
-        c.description = Some("★ 4.6 · ₹45,000/mo · 3 BHK · 1,450 sq.ft. · HSR Layout".into());
+        c.description = Some("4.6 rating · ₹45,000/mo · 3 BHK · 1,450 sq.ft. · HSR Layout".into());
         c.site_name = Some("99acres.com".into());
         c.thumbnail_url = Some(cover_svg(
             "3 BHK Lake View",

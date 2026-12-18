@@ -2495,3 +2495,69 @@ button.tag-pill:hover {
   border-radius: 999px;
   padding: 4px 10px;
 }
+
+/* ---------- Icon polish ---------- */
+
+.kind-badge,
+.link-kind,
+.status-pill,
+.time-badge,
+.meta-chip,
+.toast,
+.side-item-label,
+.list-title-icon,
+.day-head h2,
+.side-source,
+.side-vault,
+.pill,
+.tag-x,
+.note-mark,
+.vault-head-hint {
+  display: inline-flex;
+  align-items: center;
+}
+.kind-badge,
+.link-kind,
+.status-pill,
+.time-badge,
+.meta-chip,
+.pill,
+.toast {
+  gap: 4px;
+}
+.side-item-label {
+  gap: 7px;
+}
+.list-title-icon {
+  gap: 7px;
+}
+.day-head h2 {
+  gap: 5px;
+}
+.side-source,
+.side-vault {
+  gap: 5px;
+}
+.tag-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.note-mark {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.empty-mark {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+}
+.toast > svg {
+  flex: none;
+}
+.target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -7,13 +7,16 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
+  ArrowRight,
   ArrowUpRight,
   Clipboard,
+  Command,
   Copy,
   CornerDownLeft,
   Layers,
   Library,
   Lock,
+  Monitor,
   Pin,
   Scissors,
   Search,
@@ -58,6 +61,7 @@ import type { Clip, Snippet, TargetApp, ViewFilter } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
 import { ClipPreview } from "./ClipPreview";
+import { FilterIcon } from "./icons";
 import { VaultPanel } from "./VaultPanel";
 import { EmptyState, KindBadge, Kbd, TagPill, Toast } from "./ui";
 
@@ -65,8 +69,8 @@ type PanelFilter = ViewFilter | "snippets";
 
 const PANEL_FILTERS: Array<{ id: PanelFilter; label: string }> = [
   { id: "all", label: "All" },
-  { id: "saved", label: "★ Saved" },
-  { id: "pinned", label: "📌 Pinned" },
+  { id: "saved", label: "Saved" },
+  { id: "pinned", label: "Pinned" },
   { id: "link", label: "Links" },
   { id: "image", label: "Images" },
   { id: "code", label: "Code" },
@@ -228,7 +232,7 @@ function ClipRow({
       <div className="panel-row-meta">
         {clip.sourceApp && (
           <span className="meta-chip" title={clip.sourceWindow ?? undefined}>
-            ◉ {clip.sourceApp}
+            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
           </span>
         )}
         {clip.tags.slice(0, 3).map((t) => (
@@ -268,7 +272,7 @@ function SnippetRow({
     >
       <div className="panel-row-top">
         <span className="kind-badge" style={{ background: "#ffd93d" }}>
-          ✦ snippet
+          <Sparkles size={11} color="#7a4a00" /> snippet
         </span>
         <span className="panel-row-title">
           <Highlighted text={snippet.title} query={query} />
@@ -387,7 +391,7 @@ export function QuickPanel({
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
-    const offSnip = onSnipSaved(() => showToast("Snip saved to clipboard & library ✓"));
+    const offSnip = onSnipSaved(() => showToast("Snip saved to clipboard & library"));
     return () => {
       off();
       offSnip();
@@ -432,7 +436,7 @@ export function QuickPanel({
     try {
       return runTransform(transformId, selectedClip.text);
     } catch (err) {
-      return `⚠ ${err instanceof Error ? err.message : "Transform failed"}`;
+      return `Error: ${err instanceof Error ? err.message : "Transform failed"}`;
     }
   }, [selectedClip, transformId]);
 
@@ -458,7 +462,7 @@ export function QuickPanel({
             clipboard: mockGetClipboard(),
           });
           await api.pasteText(expanded, auto);
-          showToast(keepOpen || !isTauri() ? "Copied snippet ✓" : "Pasted snippet ✓");
+          showToast(keepOpen || !isTauri() ? "Copied snippet" : "Pasted snippet");
           if (isTauri() && auto) setQuery("");
           return;
         }
@@ -468,13 +472,13 @@ export function QuickPanel({
         await api.pasteClip(selectedClip.id, plain, auto);
         showToast(
           keepOpen || !isTauri()
-            ? "Copied to clipboard ⧉"
+            ? "Copied to clipboard"
             : auto
               ? plain
                 ? smartPlain && !opts?.plain
-                  ? `Pasted plain (smart for ${targetApp?.app}) ✓`
-                  : "Pasted as plain text ✓"
-                : "Pasted ✓"
+                  ? `Pasted plain (smart for ${targetApp?.app})`
+                  : "Pasted as plain text"
+                : "Pasted"
               : "Copied — press Ctrl/Cmd+V",
         );
       } catch (err) {
@@ -491,12 +495,12 @@ export function QuickPanel({
           clipboard: mockGetClipboard(),
         });
         await api.pasteText(expanded, false);
-        showToast("Copied snippet ✓");
+        showToast("Copied snippet");
         return;
       }
       if (!selectedClip) return;
       await api.pasteClip(selectedClip.id, false, false);
-      showToast("Copied to clipboard ⧉");
+      showToast("Copied to clipboard");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Copy failed");
     }
@@ -518,7 +522,7 @@ export function QuickPanel({
   const addToStack = useCallback(() => {
     if (!selectedClip) return;
     setStackIds((prev) => (prev.includes(selectedClip.id) ? prev : [...prev, selectedClip.id]));
-    showToast("Queued in paste stack ⇥");
+    showToast("Queued in paste stack");
   }, [selectedClip, showToast]);
 
   const stackClips = useMemo(
@@ -541,7 +545,7 @@ export function QuickPanel({
     }
     try {
       await api.pasteText(text, settings.autoPaste);
-      showToast(`Pasted ${stackClips.length} queued clip${stackClips.length === 1 ? "" : "s"} ✓`);
+      showToast(`Pasted ${stackClips.length} queued clip${stackClips.length === 1 ? "" : "s"}`);
       setStackIds([]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Paste failed");
@@ -584,19 +588,19 @@ export function QuickPanel({
   );
 
   const pasteTransformed = useCallback(async () => {
-    if (!transformedResult || transformedResult.startsWith("⚠")) return;
+    if (!transformedResult || transformedResult.startsWith("Error: ")) return;
     try {
       await api.pasteText(transformedResult, settings.autoPaste);
-      showToast("Pasted transformed text ✓");
+      showToast("Pasted transformed text");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Paste failed");
     }
   }, [transformedResult, settings.autoPaste, showToast]);
 
   const copyTransformed = useCallback(async () => {
-    if (!transformedResult || transformedResult.startsWith("⚠")) return;
+    if (!transformedResult || transformedResult.startsWith("Error: ")) return;
     await api.copyText(transformedResult);
-    showToast("Copied transformed text ⧉");
+    showToast("Copied transformed text");
   }, [transformedResult, showToast]);
 
   const closePanel = useCallback(() => {
@@ -660,7 +664,7 @@ export function QuickPanel({
           void updateClip(
             selectedClip.id,
             { saved: !selectedClip.saved },
-            selectedClip.saved ? "Removed from Saved" : "Saved to library ★",
+            selectedClip.saved ? "Removed from Saved" : "Saved to library",
           );
         }
         return;
@@ -671,7 +675,7 @@ export function QuickPanel({
           void updateClip(
             selectedClip.id,
             { pinned: !selectedClip.pinned },
-            selectedClip.pinned ? "Unpinned" : "Pinned 📌",
+            selectedClip.pinned ? "Unpinned" : "Pinned",
           );
         }
         return;
@@ -689,7 +693,7 @@ export function QuickPanel({
           void updateClip(
             selectedClip.id,
             { pinned: !selectedClip.pinned },
-            selectedClip.pinned ? "Unpinned" : "Pinned 📌",
+            selectedClip.pinned ? "Unpinned" : "Pinned",
           );
         }
       }
@@ -698,7 +702,7 @@ export function QuickPanel({
           void updateClip(
             selectedClip.id,
             { saved: !selectedClip.saved },
-            selectedClip.saved ? "Removed from Saved" : "Saved to library ★",
+            selectedClip.saved ? "Removed from Saved" : "Saved to library",
           );
         }
       }
@@ -739,7 +743,7 @@ export function QuickPanel({
         <span className="panel-sub">Quick Panel</span>
         {targetApp?.app && (
           <span className="target-chip" title={targetAppLabel(targetApp) ?? undefined}>
-            → {targetApp.app}
+            <ArrowRight size={11} /> {targetApp.app}
           </span>
         )}
       </div>
@@ -840,6 +844,7 @@ export function QuickPanel({
             className={`chip${filter === f.id ? " on" : ""}`}
             onClick={() => setFilter(f.id)}
           >
+            <FilterIcon id={f.id} size={13} />
             {f.label}
           </button>
         ))}
@@ -905,7 +910,7 @@ export function QuickPanel({
             <div className="preview-inner">
               <div className="row gap-8">
                 <span className="kind-badge" style={{ background: "#ffd93d" }}>
-                  ✦ snippet
+                  <Sparkles size={11} color="#7a4a00" /> snippet
                 </span>
                 <span className="mut small">updated {timeAgo(selectedSnippet.updatedAt)}</span>
               </div>
@@ -947,7 +952,7 @@ export function QuickPanel({
                     void updateClip(
                       selectedClip.id,
                       { pinned: !selectedClip.pinned },
-                      selectedClip.pinned ? "Unpinned" : "Pinned 📌",
+                      selectedClip.pinned ? "Unpinned" : "Pinned",
                     )
                   }
                 >
@@ -961,7 +966,7 @@ export function QuickPanel({
                     void updateClip(
                       selectedClip.id,
                       { saved: !selectedClip.saved },
-                      selectedClip.saved ? "Removed from Saved" : "Saved to library ★",
+                      selectedClip.saved ? "Removed from Saved" : "Saved to library",
                     )
                   }
                 >
@@ -1066,7 +1071,7 @@ export function QuickPanel({
                   </div>
                   {transformedResult !== null && (
                     <pre className="transform-preview">
-                      {transformedResult.startsWith("⚠")
+                      {transformedResult.startsWith("Error: ")
                         ? transformedResult
                         : transformedResult.slice(0, 600)}
                     </pre>
@@ -1119,7 +1124,7 @@ export function QuickPanel({
                     const target = selectedClip;
                     void api
                       .vaultMoveClip(target.id)
-                      .then(() => showToast("Moved to Vault 🔒"))
+                      .then(() => showToast("Moved to Vault"))
                       .catch((err) =>
                         showToast(
                           err instanceof Error
@@ -1143,7 +1148,9 @@ export function QuickPanel({
             </div>
           ) : (
             <div className="preview-empty">
-              <div className="empty-mark">⌘</div>
+              <div className="empty-mark">
+                <Command size={28} color="#f08c00" />
+              </div>
               <p className="mut">Select a clip to preview, transform, and paste.</p>
             </div>
           )}
@@ -1163,7 +1170,7 @@ export function QuickPanel({
                   onClick={() => setStackIds((prev) => prev.filter((id) => id !== c.id))}
                   aria-label="Remove from stack"
                 >
-                  ×
+                  <X size={11} />
                 </button>
               </span>
             ))}

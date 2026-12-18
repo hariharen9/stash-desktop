@@ -98,7 +98,7 @@ export function VaultView({
     if (ok) {
       setPassphrase("");
       setConfirmPassphrase("");
-      onToast("Encrypted vault created 🔒");
+      onToast("Encrypted vault created");
     }
   };
 
@@ -107,7 +107,7 @@ export function VaultView({
     const ok = await vault.unlock(passphrase);
     if (ok) {
       setPassphrase("");
-      onToast("Vault unlocked 🔓");
+      onToast("Vault unlocked");
     }
   };
 
@@ -117,7 +117,7 @@ export function VaultView({
     setSearch("");
     setTagFilter(null);
     setSettingsOpen(false);
-    onToast("Vault locked 🔒");
+    onToast("Vault locked");
   };
 
   const handleCreate = async (ev?: FormEvent) => {
@@ -134,7 +134,7 @@ export function VaultView({
     if (item) {
       setDraft("");
       setExpanded(false);
-      onToast("Saved to vault 🔒");
+      onToast("Saved to vault");
     }
   };
 
@@ -164,13 +164,13 @@ export function VaultView({
     });
     if (updated) {
       setEditing(null);
-      onToast("Vault item updated ✓");
+      onToast("Vault item updated");
     }
   };
 
   const copyItem = async (item: VaultItem, plain = false) => {
     const ok = await vault.pasteItem(item.id, plain, false);
-    if (ok) onToast(plain ? "Copied as plain text ⧉" : "Copied from vault ⧉");
+    if (ok) onToast(plain ? "Copied as plain text" : "Copied from vault");
   };
 
   const handleChangePassphrase = async (ev: FormEvent) => {
@@ -188,7 +188,7 @@ export function VaultView({
       setCurrentPass("");
       setNewPass("");
       setConfirmNewPass("");
-      onToast("Passphrase changed ✓");
+      onToast("Passphrase changed");
     }
   };
 
@@ -473,7 +473,10 @@ export function VaultView({
                   </div>
                   {item.note && (
                     <div className="card-note">
-                      <span className="note-mark">✎</span> {item.note}
+                      <span className="note-mark">
+                        <Pencil size={12} color="#7a4a00" />
+                      </span>{" "}
+                      {item.note}
                     </div>
                   )}
                   {item.tags.length > 0 && (
@@ -535,7 +538,7 @@ export function VaultView({
                           title={item.pinned ? "Unpin" : "Pin"}
                           onClick={() =>
                             void vault.setPinned(item.id, !item.pinned).then((ok) => {
-                              if (ok) onToast(item.pinned ? "Unpinned" : "Pinned 📌");
+                              if (ok) onToast(item.pinned ? "Unpinned" : "Pinned");
                             })
                           }
                         >

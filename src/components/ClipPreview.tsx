@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, FileText, Folder, Loader2, Lock } from "lucide-react";
+import { Check, Eye, EyeOff, FileText, Folder, Loader2, Lock, Timer } from "lucide-react";
 import { api } from "../lib/api";
 import {
   detectLanguage,
@@ -13,6 +13,7 @@ import {
 import { colorToHex } from "../lib/format";
 import { splitHighlight } from "../lib/search";
 import type { Clip } from "../lib/types";
+import { LinkKindIcon } from "./icons";
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   const parts = splitHighlight(text, query);
@@ -73,7 +74,7 @@ function ChecklistText({
             disabled={!onToggleCheckbox}
           >
             <span className={`checkbox${checked ? " checked" : ""}`}>
-              {checked ? "✓" : ""}
+              {checked && <Check size={12} strokeWidth={3.2} color="#161616" />}
             </span>
             <span className="checklist-label">
               <Highlighted text={m[2]} query={query} />
@@ -298,6 +299,7 @@ export function ClipPreview({
         <div className="link-body">
           <div className="row gap-6 wrap">
             <span className="link-kind" style={{ background: info.color }}>
+              <LinkKindIcon kind={info.kind} size={11} />
               {info.label}
             </span>
             {clip.faviconUrl && (
@@ -314,7 +316,9 @@ export function ClipPreview({
               {clip.siteName || info.host}
             </span>
             {info.ytStart ? (
-              <span className="time-badge">⏱ {formatDuration(info.ytStart)}</span>
+              <span className="time-badge">
+                <Timer size={11} /> {formatDuration(info.ytStart)}
+              </span>
             ) : null}
             {clip.loading && (
               <span className="loading-pill">

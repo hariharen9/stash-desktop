@@ -7,18 +7,23 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  AlarmClock,
   ArrowUpDown,
   ArrowUpRight,
   Copy,
+  FolderKanban,
   HelpCircle,
   LayoutGrid,
   Lock,
+  Monitor,
+  Pencil,
   Pin,
   Plus,
   RotateCcw,
   Scissors,
   Search,
   Settings,
+  Sparkles,
   Star,
   SunMoon,
   Table2,
@@ -64,6 +69,7 @@ import { useVault } from "../hooks/useVault";
 import { ClipPreview } from "./ClipPreview";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
+import { FilterIcon, StatusIcon } from "./icons";
 import { ImportExportSheet } from "./ImportExportSheet";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
@@ -87,7 +93,7 @@ function groupClips(
   const map = new Map<string, Clip[]>();
   for (const clip of clips) {
     const key = clip.pinned
-      ? "★ Pinned"
+      ? "Pinned"
       : sort === "az"
         ? "A to Z"
         : dayLabel(clip.lastUsedAt);
@@ -144,27 +150,27 @@ function ClipCard({
         <KindBadge clip={clip} />
         {statusInfo && (
           <span className="status-pill" style={{ background: statusInfo.color }}>
-            {statusInfo.label}
+            <StatusIcon value={statusInfo.value} size={11} /> {statusInfo.label}
           </span>
         )}
         {clip.saved && (
           <span className="pill subtle" title="Saved to library">
-            ★ saved
+            <Star size={11} color="#b35c00" /> saved
           </span>
         )}
         {snoozedFuture && (
           <span className="pill" style={{ background: "#d0bfff" }}>
-            ⏰ snoozed
+            <AlarmClock size={11} color="#5f3dc4" /> snoozed
           </span>
         )}
         {snoozeDue && (
           <span className="pill" style={{ background: "#ffd93d" }}>
-            ⏰ due
+            <AlarmClock size={11} color="#7a4a00" /> due
           </span>
         )}
         {workspaceName && (
           <span className="pill" style={{ background: "#c0eb75" }}>
-            ▣ {workspaceName}
+            <FolderKanban size={11} color="#365314" /> {workspaceName}
           </span>
         )}
         <span className="sp" />
@@ -187,7 +193,10 @@ function ClipCard({
 
       {clip.note && (
         <div className="card-note">
-          <span className="note-mark">✎</span> {clip.note}
+          <span className="note-mark">
+            <Pencil size={12} color="#7a4a00" />
+          </span>{" "}
+          {clip.note}
         </div>
       )}
 
@@ -202,7 +211,7 @@ function ClipCard({
               onSourceClick(clip.sourceApp!);
             }}
           >
-            ◉ {clip.sourceApp}
+            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
           </button>
         )}
         {clip.tags.slice(0, 5).map((t) => (
@@ -366,7 +375,7 @@ export function LibraryApp() {
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
     const offSnip = onSnipSaved(() =>
-      showToast("Snip saved to clipboard & library ✓"),
+      showToast("Snip saved to clipboard & library"),
     );
     const offVault = onOpenVault(() => {
       setSpecialView("vault");
@@ -395,7 +404,7 @@ export function LibraryApp() {
     async (clip: Clip) => {
       try {
         await api.pasteClip(clip.id, false, false);
-        showToast("Copied to clipboard ⧉");
+        showToast("Copied to clipboard");
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Copy failed");
       }
@@ -422,7 +431,7 @@ export function LibraryApp() {
     async (clip: Clip) => {
       try {
         await api.restoreClip(clip.id);
-        showToast("Restored ✓");
+        showToast("Restored");
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Restore failed");
       }
@@ -474,7 +483,7 @@ export function LibraryApp() {
         saved: true,
       });
       setCaptureValue("");
-      showToast("Saved to library ✓");
+      showToast("Saved to library");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Couldn't save");
     }
@@ -618,8 +627,8 @@ export function LibraryApp() {
                 className={`side-item${active ? " active" : ""}`}
                 onClick={() => selectFilter(f.id)}
               >
-                <span>
-                  {f.emoji ? `${f.emoji} ` : ""}
+                <span className="side-item-label">
+                  <FilterIcon id={f.id} size={15} />
                   {f.label}
                 </span>
                 <span className="side-count">{count}</span>
@@ -631,7 +640,10 @@ export function LibraryApp() {
             className={`side-item${specialView === "snippets" ? " active" : ""}`}
             onClick={() => setSpecialView("snippets")}
           >
-            <span>✦ Snippets</span>
+            <span className="side-item-label">
+              <Sparkles size={15} color="#f08c00" />
+              Snippets
+            </span>
             <span className="side-count">{snippets.length}</span>
           </button>
         </nav>
@@ -672,7 +684,9 @@ export function LibraryApp() {
                   className={`side-source${source === s ? " on" : ""}`}
                   onClick={() => selectSource(s)}
                 >
-                  <span className="truncate">◉ {s}</span>
+                  <span className="truncate side-item-label">
+                    <Monitor size={13} color="#1c7ed6" /> {s}
+                  </span>
                   <span className="side-count">{count}</span>
                 </button>
               ))}
@@ -707,7 +721,9 @@ export function LibraryApp() {
                     className={`side-source${workspace === w.id ? " on" : ""}`}
                     onClick={() => selectWorkspace(w.id)}
                   >
-                    <span className="truncate">▣ {w.name}</span>
+                    <span className="truncate side-item-label">
+                      <FolderKanban size={13} color="#5c940d" /> {w.name}
+                    </span>
                     <span className="side-count">{count}</span>
                   </button>
                   <button
@@ -719,7 +735,7 @@ export function LibraryApp() {
                       setWorkspaceModal({ id: w.id, name: w.name });
                     }}
                   >
-                    ✎
+                    <Pencil size={12} />
                   </button>
                   <button
                     type="button"
@@ -730,7 +746,7 @@ export function LibraryApp() {
                       deleteWorkspace(w);
                     }}
                   >
-                    ×
+                    <X size={12} />
                   </button>
                 </div>
               );
@@ -911,16 +927,24 @@ export function LibraryApp() {
 
               <div className="list-head">
                 <div className="row gap-8 wrap">
-                  <h1 className="list-title">
-                    {activeWorkspaceName
-                      ? `▣ ${activeWorkspaceName}`
-                      : tag
-                        ? `#${tag}`
-                        : source
-                          ? `◉ ${source}`
-                          : query
-                            ? `Search: “${query}”`
-                            : activeFilterLabel}
+                  <h1 className="list-title list-title-icon">
+                    {activeWorkspaceName ? (
+                      <>
+                        <FolderKanban size={19} color="#5c940d" />
+                        {activeWorkspaceName}
+                      </>
+                    ) : tag ? (
+                      `#${tag}`
+                    ) : source ? (
+                      <>
+                        <Monitor size={19} color="#1c7ed6" />
+                        {source}
+                      </>
+                    ) : query ? (
+                      `Search: “${query}”`
+                    ) : (
+                      activeFilterLabel
+                    )}
                   </h1>
                   <span className="count-badge">{filteredClips.length}</span>
                   {activeWorkspaceName && (
@@ -929,7 +953,8 @@ export function LibraryApp() {
                       className="chip on"
                       onClick={() => setWorkspace(null)}
                     >
-                      ▣ {activeWorkspaceName} <X size={12} />
+                      <FolderKanban size={12} /> {activeWorkspaceName}{" "}
+                      <X size={12} />
                     </button>
                   )}
                   {tag && (
@@ -939,7 +964,7 @@ export function LibraryApp() {
                   )}
                   {source && (
                     <button type="button" className="chip on" onClick={() => setSource(null)}>
-                      ◉ {source} <X size={12} />
+                      <Monitor size={12} /> {source} <X size={12} />
                     </button>
                   )}
                   {query && (
@@ -1043,7 +1068,7 @@ export function LibraryApp() {
                                   void updateClip(
                                     clip.id,
                                     { saved: !clip.saved },
-                                    clip.saved ? "Removed from Saved" : "Saved ★",
+                                    clip.saved ? "Removed from Saved" : "Saved",
                                   );
                                 }}
                               >
@@ -1086,7 +1111,12 @@ export function LibraryApp() {
                   {groups.map((group) => (
                     <section key={group.label} className="day-group">
                       <div className="day-head">
-                        <h2>{group.label}</h2>
+                        <h2>
+                          {group.label === "Pinned" && (
+                            <Pin size={12} color="#e64980" />
+                          )}
+                          {group.label}
+                        </h2>
                         <span className="mut small">{group.items.length}</span>
                       </div>
                       <div className="clip-list">
@@ -1106,14 +1136,14 @@ export function LibraryApp() {
                               void updateClip(
                                 clip.id,
                                 { pinned: !clip.pinned },
-                                clip.pinned ? "Unpinned" : "Pinned 📌",
+                                clip.pinned ? "Unpinned" : "Pinned",
                               )
                             }
                             onSave={() =>
                               void updateClip(
                                 clip.id,
                                 { saved: !clip.saved },
-                                clip.saved ? "Removed from Saved" : "Saved ★",
+                                clip.saved ? "Removed from Saved" : "Saved",
                               )
                             }
                             onTrash={() =>
@@ -1152,7 +1182,7 @@ export function LibraryApp() {
             try {
               await api.vaultMoveClip(c.id);
               setDetailId(null);
-              showToast("Moved to Vault 🔒");
+              showToast("Moved to Vault");
             } catch (err) {
               showToast(
                 err instanceof Error
@@ -1227,7 +1257,7 @@ export function LibraryApp() {
         onLoadSamples={async () => {
           try {
             const count = await api.loadSamples();
-            showToast(`Loaded ${count} sample clips ✓`);
+            showToast(`Loaded ${count} sample clips`);
           } catch (err) {
             showToast(err instanceof Error ? err.message : "Couldn't load samples");
           }

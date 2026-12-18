@@ -116,7 +116,7 @@ export function ImportExportSheet({
   const copyExport = async () => {
     try {
       await api.copyText(exportFile.content);
-      onToast("Export copied to clipboard ⧉");
+      onToast("Export copied to clipboard");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Copy failed");
     }

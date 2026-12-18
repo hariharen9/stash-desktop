@@ -1,5 +1,7 @@
 export type ClipKind = "text" | "link" | "image" | "code" | "color" | "table" | "files";
 
+export type ItemStatus = "shortlisted" | "contacted" | "visited" | "ruled_out";
+
 export interface Clip {
   id: string;
   kind: ClipKind;
@@ -213,34 +215,33 @@ export type SpecialView = "snippets" | "settings";
 export const FILTER_LIST: ReadonlyArray<{
   id: ViewFilter;
   label: string;
-  emoji?: string;
 }> = [
   { id: "all", label: "All clips" },
-  { id: "saved", label: "Saved", emoji: "★" },
-  { id: "pinned", label: "Pinned", emoji: "📌" },
+  { id: "saved", label: "Saved" },
+  { id: "pinned", label: "Pinned" },
   { id: "history", label: "Unsaved" },
-  { id: "snoozed", label: "Snoozed", emoji: "⏰" },
-  { id: "resurface", label: "Resurface", emoji: "✨" },
-  { id: "link", label: "Links", emoji: "🔗" },
-  { id: "image", label: "Images", emoji: "🖼" },
-  { id: "code", label: "Code", emoji: "⌘" },
-  { id: "color", label: "Colors", emoji: "🎨" },
-  { id: "text", label: "Text", emoji: "≡" },
-  { id: "table", label: "Tables", emoji: "▦" },
-  { id: "files", label: "Files", emoji: "📁" },
-  { id: "archived", label: "Archived", emoji: "📦" },
-  { id: "trash", label: "Trash", emoji: "🗑" },
+  { id: "snoozed", label: "Snoozed" },
+  { id: "resurface", label: "Resurface" },
+  { id: "link", label: "Links" },
+  { id: "image", label: "Images" },
+  { id: "code", label: "Code" },
+  { id: "color", label: "Colors" },
+  { id: "text", label: "Text" },
+  { id: "table", label: "Tables" },
+  { id: "files", label: "Files" },
+  { id: "archived", label: "Archived" },
+  { id: "trash", label: "Trash" },
 ];
 
 export const STATUS_LIST: ReadonlyArray<{
-  value: string;
+  value: ItemStatus;
   label: string;
   color: string;
 }> = [
-  { value: "shortlisted", label: "★ Shortlisted", color: "#ffd93d" },
-  { value: "contacted", label: "📌 Follow up", color: "#74c0fc" },
-  { value: "visited", label: "✓ Done", color: "#8ce99a" },
-  { value: "ruled_out", label: "✕ Passed", color: "#ffc9c9" },
+  { value: "shortlisted", label: "Shortlisted", color: "#ffd93d" },
+  { value: "contacted", label: "Follow up", color: "#74c0fc" },
+  { value: "visited", label: "Done", color: "#8ce99a" },
+  { value: "ruled_out", label: "Passed", color: "#ffc9c9" },
 ];
 
 export const ACCENT_PALETTE = [

@@ -113,7 +113,7 @@ export function detectLinkInfo(rawUrl: string): LinkKindInfo {
   if (ytId) {
     return {
       kind: "youtube",
-      label: "▶ youtube",
+      label: "youtube",
       color: "#ff6b6b",
       host,
       ytId,
@@ -137,13 +137,13 @@ export function detectLinkInfo(rawUrl: string): LinkKindInfo {
       parts.length >= 3 &&
       parts[1] === "status"
     ) {
-      return { kind: "x", label: "𝕏 post", color: "#dee2e6", host };
+      return { kind: "x", label: "x post", color: "#dee2e6", host };
     }
     if (host === "reddit.com" || host === "old.reddit.com") {
       return { kind: "reddit", label: "reddit", color: "#ffa94d", host };
     }
     if (host === "news.ycombinator.com" && parts[0] === "item") {
-      return { kind: "hn", label: "Y hacker news", color: "#ff922b", host };
+      return { kind: "hn", label: "hacker news", color: "#ff922b", host };
     }
     if (host === "stackoverflow.com" && parts[0] === "questions") {
       return { kind: "stackoverflow", label: "stackoverflow", color: "#ffd43b", host };
@@ -155,10 +155,10 @@ export function detectLinkInfo(rawUrl: string): LinkKindInfo {
       return { kind: "pypi", label: "pypi", color: "#74c0fc", host };
     }
     if (host === "open.spotify.com") {
-      return { kind: "spotify", label: "♫ spotify", color: "#69db7c", host };
+      return { kind: "spotify", label: "spotify", color: "#69db7c", host };
     }
     if (host === "vimeo.com") {
-      return { kind: "vimeo", label: "▶ vimeo", color: "#4dabf7", host };
+      return { kind: "vimeo", label: "vimeo", color: "#4dabf7", host };
     }
     if (host === "figma.com") {
       return { kind: "figma", label: "figma", color: "#f783ac", host };
