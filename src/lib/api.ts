@@ -1052,6 +1052,9 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       window.dispatchEvent(new CustomEvent("stash-open-panel"));
       return undefined as T;
     }
+    case "hide_panel": {
+      return undefined as T;
+    }
     default:
       throw new Error(`Unknown command: ${cmd}`);
   }
@@ -1278,6 +1281,9 @@ export const api = {
   },
   showPanel(): Promise<void> {
     return call<void>("show_panel");
+  },
+  hidePanel(): Promise<void> {
+    return call<void>("hide_panel");
   },
 };
 

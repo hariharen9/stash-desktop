@@ -2,6 +2,7 @@ use crate::models::Settings;
 use image::RgbaImage;
 use rusqlite::Connection;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -55,4 +56,10 @@ pub struct AppState {
     pub snip: Mutex<Option<RgbaImage>>,
     /// Unlocked encrypted vault session (DEK in memory only while unlocked).
     pub vault: Mutex<VaultSession>,
+    /// Guards against duplicate lazy window creation.
+    pub main_building: AtomicBool,
+    pub panel_building: AtomicBool,
+    pub snip_building: AtomicBool,
+    /// Suppresses spurious focus-loss events right after the panel is shown.
+    pub panel_shown_at: Mutex<Option<Instant>>,
 }

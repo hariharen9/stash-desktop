@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import {
   api,
-  hideCurrentWindow,
   isTauri,
   mockGetClipboard,
   onClipboardSkipped,
@@ -304,9 +303,9 @@ export function QuickPanel({
   embedded?: boolean;
   onClose?: () => void;
 }) {
-  // In Tauri the panel starts hidden; stay dormant (no data loads/subscriptions)
-  // until it is actually shown so background RAM stays minimal.
-  const [active, setActive] = useState(() => !isTauri());
+  // The panel window is created lazily on demand, so it is active on mount and
+  // goes dormant only when hidden (while kept warm behind the main window).
+  const [active, setActive] = useState(true);
   const { clips, snippets, loading, reload } = useStashData(active);
   const { settings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
@@ -676,7 +675,7 @@ export function QuickPanel({
       onClose?.();
       return;
     }
-    if (isTauri()) void hideCurrentWindow();
+    if (isTauri()) void api.hidePanel();
     else onClose?.();
   }, [embedded, onClose]);
 
@@ -846,7 +845,7 @@ export function QuickPanel({
             title="Open Stash"
             onClick={() => {
               void api.showMain();
-              if (isTauri()) void hideCurrentWindow();
+              if (isTauri()) void api.hidePanel();
             }}
           >
             <Library size={16} />

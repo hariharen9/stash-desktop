@@ -10,44 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Stash Desktop",
-        "width": 1240,
-        "height": 840,
-        "minWidth": 940,
-        "minHeight": 620,
-        "resizable": true,
-        "center": true
-      },
-      {
-        "label": "panel",
-        "title": "Stash Quick Panel",
-        "width": 820,
-        "height": 600,
-        "minWidth": 640,
-        "minHeight": 420,
-        "resizable": true,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "visible": false,
-        "center": true
-      },
-      {
-        "label": "snip",
-        "title": "Stash Snip",
-        "width": 800,
-        "height": 600,
-        "resizable": false,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "visible": false,
-        "center": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }

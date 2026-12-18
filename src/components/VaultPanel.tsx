@@ -11,7 +11,7 @@ import {
   Unlock,
 } from "lucide-react";
 import type { VaultApi } from "../hooks/useVault";
-import { api, hideCurrentWindow, isTauri } from "../lib/api";
+import { api, isTauri } from "../lib/api";
 import { highlightCodeToHtml } from "../lib/codeHighlight";
 import {
   clipTitle,
@@ -337,7 +337,7 @@ export function VaultPanel({
             className="btn pri"
             onClick={() => {
               void api.openVaultInMain();
-              if (isTauri()) void hideCurrentWindow();
+              if (isTauri()) void api.hidePanel();
             }}
           >
             <ShieldCheck size={14} /> Set up in Stash

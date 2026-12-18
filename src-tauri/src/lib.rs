@@ -16,9 +16,10 @@ use models::{
     VaultItemPatch, VaultStatus, Workspace,
 };
 use state::{AppState, PreviousTarget, VaultSession};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use zeroize::Zeroize;
@@ -286,9 +287,7 @@ fn maybe_auto_paste(app: &AppHandle, state: &AppState, auto: bool) {
     if !auto {
         return;
     }
-    if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.hide();
-    }
+    hide_panel_window(app);
     let previous = { state.previous_target.lock().unwrap().take() };
     if let Some(target) = previous {
         if let Some(hwnd) = target.hwnd {
@@ -435,6 +434,59 @@ fn show_main_window(app: AppHandle) {
     show_main(&app);
 }
 
+fn show_snip_window(app: &AppHandle, mx: i32, my: i32, mw: u32, mh: u32) {
+    if let Some(window) = app.get_webview_window("snip") {
+        let _ = window.set_position(tauri::PhysicalPosition::new(mx, my));
+        let _ = window.set_size(tauri::PhysicalSize::new(mw, mh));
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.emit("snip-started", ());
+        return;
+    }
+    let state = app.state::<AppState>();
+    if state.snip_building.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let res = (|| -> Result<(), String> {
+            let window =
+                WebviewWindowBuilder::new(&app, "snip", WebviewUrl::App("index.html".into()))
+                    .title("Stash Snip")
+                    .inner_size(800.0, 600.0)
+                    .resizable(false)
+                    .decorations(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .visible(false)
+                    .build()
+                    .map_err(|e| e.to_string())?;
+            let _ = window.set_position(tauri::PhysicalPosition::new(mx, my));
+            let _ = window.set_size(tauri::PhysicalSize::new(mw, mh));
+            let _ = window.show();
+            let _ = window.set_focus();
+            let _ = window.emit("snip-started", ());
+            Ok(())
+        })();
+        app.state::<AppState>()
+            .snip_building
+            .store(false, Ordering::SeqCst);
+        if let Err(e) = res {
+            eprintln!("[stash] failed to create snip window: {e}");
+        }
+    });
+}
+
+fn close_snip_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("snip") {
+        let _ = window.hide();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = window.destroy();
+        });
+    }
+}
+
 fn open_snip(app: &AppHandle) -> Result<(), String> {
     let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
     if monitors.is_empty() {
@@ -452,13 +504,7 @@ fn open_snip(app: &AppHandle) -> Result<(), String> {
     let image = monitor.capture_image().map_err(|e| e.to_string())?;
     let state = app.state::<AppState>();
     *state.snip.lock().unwrap() = Some(image);
-    if let Some(window) = app.get_webview_window("snip") {
-        let _ = window.set_position(tauri::PhysicalPosition::new(mx, my));
-        let _ = window.set_size(tauri::PhysicalSize::new(mw, mh));
-        let _ = window.show();
-        let _ = window.set_focus();
-        let _ = window.emit("snip-started", ());
-    }
+    show_snip_window(app, mx, my, mw, mh);
     Ok(())
 }
 
@@ -492,9 +538,7 @@ fn finish_snip(
         let mut guard = state.snip.lock().unwrap();
         guard.take().ok_or("No active snip")?
     };
-    if let Some(window) = app.get_webview_window("snip") {
-        let _ = window.hide();
-    }
+    close_snip_window(&app);
     let (iw, ih) = image.dimensions();
     if iw == 0 || ih == 0 {
         return Err("Empty screenshot".into());
@@ -560,9 +604,7 @@ fn finish_snip(
 #[tauri::command]
 fn cancel_snip(app: AppHandle, state: State<'_, AppState>) {
     *state.snip.lock().unwrap() = None;
-    if let Some(window) = app.get_webview_window("snip") {
-        let _ = window.hide();
-    }
+    close_snip_window(&app);
 }
 
 #[tauri::command]
@@ -1274,12 +1316,96 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
     manager.is_enabled().map_err(|e| e.to_string())
 }
 
+fn main_is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(false))
+        .unwrap_or(false)
+}
+
+/// Hide the Quick Panel when the main window is open (keep it warm for instant
+/// hotkey re-open). When the app is in tray mode, destroy it to release memory.
+fn hide_panel_window(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window("panel") {
+        let _ = panel.emit("panel-hidden", ());
+        if main_is_visible(app) {
+            let _ = panel.hide();
+        } else {
+            let _ = panel.destroy();
+        }
+    }
+}
+
+/// Close every webview so the tray-only app keeps just the lightweight Rust
+/// backend in memory.
+fn destroy_all_windows(app: &AppHandle) {
+    {
+        let state = app.state::<AppState>();
+        *state.snip.lock().unwrap() = None;
+        *state.previous_target.lock().unwrap() = None;
+    }
+    for label in ["panel", "snip", "main"] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn build_main_window(app: &AppHandle, open_vault_on_load: bool) -> Result<WebviewWindow, String> {
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Stash Desktop")
+        .inner_size(1240.0, 840.0)
+        .min_inner_size(940.0, 620.0)
+        .resizable(true)
+        .center();
+    if open_vault_on_load {
+        builder = builder.on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = webview.emit("open-vault", ());
+            }
+        });
+    }
+    builder.build().map_err(|e| e.to_string())
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        return;
     }
+    let state = app.state::<AppState>();
+    if state.main_building.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let res = build_main_window(&app, false);
+        app.state::<AppState>()
+            .main_building
+            .store(false, Ordering::SeqCst);
+        match res {
+            Ok(window) => {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            Err(e) => eprintln!("[stash] failed to create main window: {e}"),
+        }
+    });
+}
+
+fn build_panel_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html".into()))
+        .title("Stash Quick Panel")
+        .inner_size(820.0, 600.0)
+        .min_inner_size(640.0, 420.0)
+        .resizable(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 /// Position the Quick Panel near the cursor, clamped to the active monitor.
@@ -1343,31 +1469,53 @@ fn position_panel(panel: &WebviewWindow) {
 }
 
 fn show_panel_now(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let hwnd = platform::foreground_hwnd();
+    let (app_name, window_title) = platform::foreground_info();
+    *state.previous_target.lock().unwrap() = Some(PreviousTarget {
+        hwnd,
+        app: app_name,
+        window: window_title,
+    });
+
     if let Some(panel) = app.get_webview_window("panel") {
-        let state = app.state::<AppState>();
-        let hwnd = platform::foreground_hwnd();
-        let (app_name, window_title) = platform::foreground_info();
-        *state.previous_target.lock().unwrap() = Some(PreviousTarget {
-            hwnd,
-            app: app_name,
-            window: window_title,
-        });
         position_panel(&panel);
+        *state.panel_shown_at.lock().unwrap() = Some(Instant::now());
         let _ = panel.show();
         let _ = panel.set_focus();
         let _ = panel.emit("panel-shown", ());
+        return;
     }
+    if state.panel_building.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let res = build_panel_window(&app).map(|panel| {
+            position_panel(&panel);
+            *app.state::<AppState>().panel_shown_at.lock().unwrap() = Some(Instant::now());
+            let _ = panel.show();
+            let _ = panel.set_focus();
+            let _ = panel.emit("panel-shown", ());
+        });
+        app.state::<AppState>()
+            .panel_building
+            .store(false, Ordering::SeqCst);
+        if let Err(e) = res {
+            eprintln!("[stash] failed to create Quick Panel: {e}");
+        }
+    });
 }
 
 fn toggle_panel(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
-        let visible = panel.is_visible().unwrap_or(false);
-        if visible {
-            let _ = panel.emit("panel-hidden", ());
-            let _ = panel.hide();
+        if panel.is_visible().unwrap_or(false) {
+            hide_panel_window(app);
         } else {
             show_panel_now(app);
         }
+    } else {
+        show_panel_now(app);
     }
 }
 
@@ -1377,11 +1525,33 @@ fn show_panel(app: AppHandle) {
 }
 
 #[tauri::command]
+fn hide_panel(app: AppHandle) {
+    hide_panel_window(&app);
+}
+
+#[tauri::command]
 fn open_vault_in_main(app: AppHandle) {
-    show_main(&app);
     if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.unminimize();
+        let _ = main.set_focus();
         let _ = main.emit("open-vault", ());
+        return;
     }
+    let state = app.state::<AppState>();
+    if state.main_building.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let res = build_main_window(&app, true);
+        app.state::<AppState>()
+            .main_building
+            .store(false, Ordering::SeqCst);
+        if let Err(e) = res {
+            eprintln!("[stash] failed to create main window: {e}");
+        }
+    });
 }
 
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
@@ -1440,14 +1610,18 @@ pub fn run() {
     let snip_shortcut_handler = snip_shortcut;
     let snip_shortcut_setup = snip_shortcut;
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            Some(vec![]),
+            Some(vec!["--hidden"]),
         ))
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|arg| arg == "--panel") {
+                toggle_panel(app);
+            } else {
+                show_main(app);
+            }
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -1482,6 +1656,10 @@ pub fn run() {
                 previous_target: Mutex::new(None),
                 snip: Mutex::new(None),
                 vault: Mutex::new(VaultSession::new()),
+                main_building: AtomicBool::new(false),
+                panel_building: AtomicBool::new(false),
+                snip_building: AtomicBool::new(false),
+                panel_shown_at: Mutex::new(None),
             });
 
             {
@@ -1519,6 +1697,13 @@ pub fn run() {
 
             watcher::spawn_clipboard_watcher(app.handle().clone());
             vault::spawn_vault_auto_lock(app.handle().clone());
+
+            // Autostart (and explicit `--hidden`) boots straight to the tray with
+            // zero webviews; windows are created lazily on demand.
+            let launched_hidden = std::env::args().any(|arg| arg == "--hidden");
+            if !launched_hidden {
+                build_main_window(app.handle(), false)?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1577,23 +1762,44 @@ pub fn run() {
             get_autostart,
             set_autostart,
             show_panel,
+            hide_panel,
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 if window.label() == "main" && !cfg!(debug_assertions) {
-                    let _ = window.hide();
-                    lock_vault_now(window.app_handle());
                     api.prevent_close();
+                    let app = window.app_handle();
+                    lock_vault_now(app);
+                    destroy_all_windows(app);
                 }
             }
             tauri::WindowEvent::Focused(false) => {
-                if window.label() == "panel" {
-                    let _ = window.emit("panel-hidden", ());
-                    let _ = window.hide();
+                if window.label() == "panel" && window.is_visible().unwrap_or(false) {
+                    let app = window.app_handle();
+                    let recent = app
+                        .state::<AppState>()
+                        .panel_shown_at
+                        .lock()
+                        .unwrap()
+                        .map(|t| t.elapsed() < Duration::from_millis(500))
+                        .unwrap_or(false);
+                    if !recent {
+                        hide_panel_window(app);
+                    }
                 }
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Stash Desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building Stash Desktop");
+
+    // Keep the lightweight tray backend alive when all webview windows are
+    // destroyed. Explicit quits (tray -> Quit / app.exit) pass a code and exit.
+    app.run(|_app, event| {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+            if code.is_none() && !cfg!(debug_assertions) {
+                api.prevent_exit();
+            }
+        }
+    });
 }
