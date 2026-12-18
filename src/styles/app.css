@@ -2561,3 +2561,37 @@ button.tag-pill:hover {
   align-items: center;
   gap: 4px;
 }
+
+/* ---------- Performance: skip offscreen rendering & lazy thumbnails ---------- */
+
+.clip-card,
+.vault-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 160px;
+}
+.panel-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 74px;
+}
+.snippet-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 180px;
+}
+.thumb-placeholder {
+  display: inline-block;
+  width: 52px;
+  height: 42px;
+  flex: none;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 8%, var(--card));
+}
+.row-image img {
+  height: 42px;
+  width: auto;
+  max-width: 96px;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  display: block;
+}

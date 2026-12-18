@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Check, Eye, EyeOff, FileText, Folder, Loader2, Lock, Timer } from "lucide-react";
 import { api } from "../lib/api";
+import { useInView } from "../hooks/useInView";
+import { getClipThumbnail } from "../lib/thumbnails";
 import {
   detectLanguage,
   detectLinkInfo,
@@ -180,23 +182,34 @@ export function ClipPreview({
 }) {
   const kind = effectiveKind(clip);
   const [revealed, setRevealed] = useState(false);
+  const [thumbSrc, setThumbSrc] = useState<string | null>(clip.thumbData ?? null);
   const [fullImage, setFullImage] = useState<string | null>(null);
+  const [setImgNode, imgInView] = useInView<HTMLDivElement>();
 
   useEffect(() => {
     setRevealed(false);
+    setThumbSrc(clip.thumbData ?? null);
     setFullImage(null);
   }, [clip.id]);
 
+  // Thumbnails are omitted from list payloads and fetched only when visible.
   useEffect(() => {
-    if (kind !== "image" || clip.thumbData) return;
+    if (kind !== "image" || !imgInView || thumbSrc || fullImage) return;
     let cancelled = false;
-    void api.getClipImage(clip.id).then((url) => {
-      if (!cancelled) setFullImage(url);
+    void getClipThumbnail(clip.id).then((url) => {
+      if (cancelled) return;
+      if (url) {
+        setThumbSrc(url);
+        return;
+      }
+      void api.getClipImage(clip.id).then((full) => {
+        if (!cancelled) setFullImage(full);
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [kind, clip.id, clip.thumbData]);
+  }, [kind, clip.id, imgInView, thumbSrc, fullImage]);
 
   if (clip.sensitive && !revealed) {
     return (
@@ -222,13 +235,18 @@ export function ClipPreview({
   }
 
   if (kind === "image") {
-    const src = clip.thumbData ?? fullImage;
+    const src = clip.thumbData ?? thumbSrc ?? fullImage;
     return (
-      <div className={`clip-image${compact ? " compact" : ""}`}>
+      <div ref={setImgNode} className={`clip-image${compact ? " compact" : ""}`}>
         {src ? (
-          <img src={src} alt={clip.title || clip.note || "Image clip"} />
+          <img
+            src={src}
+            alt={clip.title || clip.note || "Image clip"}
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
-          <div className="image-placeholder">Image preview unavailable</div>
+          <div className="image-placeholder">Loading image…</div>
         )}
         {clip.ocrText && (
           <div className="ocr-caption">
@@ -291,6 +309,8 @@ export function ClipPreview({
             className="link-thumb"
             src={thumb}
             alt=""
+            loading="lazy"
+            decoding="async"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).style.display = "none";
             }}
@@ -307,6 +327,8 @@ export function ClipPreview({
                 className="link-favicon"
                 src={clip.faviconUrl}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).style.display = "none";
                 }}

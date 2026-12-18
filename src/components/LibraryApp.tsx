@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -104,7 +105,7 @@ function groupClips(
   return [...map.entries()].map(([label, items]) => ({ label, items }));
 }
 
-function ClipCard({
+const ClipCard = memo(function ClipCard({
   clip,
   query,
   workspaceName,
@@ -121,15 +122,15 @@ function ClipCard({
   clip: Clip;
   query: string;
   workspaceName?: string;
-  onOpen: () => void;
-  onCopy: () => void;
-  onPin: () => void;
-  onSave: () => void;
-  onTrash: () => void;
-  onOpenUrl: () => void;
+  onOpen: (clip: Clip) => void;
+  onCopy: (clip: Clip) => void;
+  onPin: (clip: Clip) => void;
+  onSave: (clip: Clip) => void;
+  onTrash: (clip: Clip) => void;
+  onOpenUrl: (clip: Clip) => void;
   onTagClick: (tag: string) => void;
   onSourceClick: (source: string) => void;
-  onToggleCheckbox: (lineIndex: number) => void;
+  onToggleCheckbox: (clip: Clip, lineIndex: number) => void;
 }) {
   const kind = effectiveKind(clip);
   const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
@@ -141,9 +142,9 @@ function ClipCard({
     <article
       className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}`}
       tabIndex={0}
-      onClick={onOpen}
+      onClick={() => onOpen(clip)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") onOpen();
+        if (e.key === "Enter") onOpen(clip);
       }}
     >
       <div className="clip-card-top">
@@ -187,7 +188,7 @@ function ClipCard({
           clip={clip}
           query={query}
           compact
-          onToggleCheckbox={onToggleCheckbox}
+          onToggleCheckbox={(idx) => onToggleCheckbox(clip, idx)}
         />
       </div>
 
@@ -228,7 +229,7 @@ function ClipCard({
               className="btn tiny pri"
               onClick={(e) => {
                 e.stopPropagation();
-                onTrash();
+                onTrash(clip);
               }}
             >
               <RotateCcw size={13} /> Restore
@@ -242,7 +243,7 @@ function ClipCard({
               title="Copy to clipboard"
               onClick={(e) => {
                 e.stopPropagation();
-                onCopy();
+                onCopy(clip);
               }}
             >
               <Copy size={13} /> Copy
@@ -254,7 +255,7 @@ function ClipCard({
                 title="Open link"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onOpenUrl();
+                  onOpenUrl(clip);
                 }}
               >
                 <ArrowUpRight size={13} /> Open
@@ -267,7 +268,7 @@ function ClipCard({
               title={clip.pinned ? "Unpin" : "Pin"}
               onClick={(e) => {
                 e.stopPropagation();
-                onPin();
+                onPin(clip);
               }}
             >
               <Pin size={14} />
@@ -278,7 +279,7 @@ function ClipCard({
               title={clip.saved ? "Remove from Saved" : "Save"}
               onClick={(e) => {
                 e.stopPropagation();
-                onSave();
+                onSave(clip);
               }}
             >
               <Star size={14} />
@@ -289,7 +290,7 @@ function ClipCard({
               title="Move to trash"
               onClick={(e) => {
                 e.stopPropagation();
-                onTrash();
+                onTrash(clip);
               }}
             >
               <Trash2 size={14} />
@@ -299,7 +300,7 @@ function ClipCard({
       </div>
     </article>
   );
-}
+});
 
 export function LibraryApp() {
   const { clips, snippets, workspaces, loading } = useStashData();
@@ -340,6 +341,27 @@ export function LibraryApp() {
     for (const w of workspaces) map.set(w.id, w.name);
     return map;
   }, [workspaces]);
+
+  const filterCounts = useMemo(() => {
+    const counts: Partial<Record<ViewFilter, number>> = {};
+    for (const f of FILTER_LIST) counts[f.id] = countForFilter(clips, f.id);
+    return counts;
+  }, [clips]);
+
+  const workspaceCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of clips) {
+      if (!c.trashedAt && !c.archived && c.workspaceId) {
+        map.set(c.workspaceId, (map.get(c.workspaceId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [clips]);
+
+  const filteredSampleCount = useMemo(
+    () => clips.reduce((n, c) => n + (c.isSeed ? 1 : 0), 0),
+    [clips],
+  );
 
   const groups = useMemo(
     () => groupClips(filteredClips, sort),
@@ -501,21 +523,61 @@ export function LibraryApp() {
     setWorkspace(null);
   };
 
-  const selectTag = (t: string) => {
+  const selectTag = useCallback((t: string) => {
     setSpecialView(null);
     setFilter("all");
     setSource(null);
     setWorkspace(null);
     setTag((cur) => (cur === t ? null : t));
-  };
+  }, []);
 
-  const selectSource = (s: string) => {
+  const selectSource = useCallback((s: string) => {
     setSpecialView(null);
     setFilter("all");
     setTag(null);
     setWorkspace(null);
     setSource((cur) => (cur === s ? null : s));
-  };
+  }, []);
+
+  const openDetail = useCallback((clip: Clip) => {
+    setDetailId(clip.id);
+  }, []);
+
+  const handlePinClip = useCallback(
+    (clip: Clip) => {
+      void updateClip(
+        clip.id,
+        { pinned: !clip.pinned },
+        clip.pinned ? "Unpinned" : "Pinned",
+      );
+    },
+    [updateClip],
+  );
+
+  const handleSaveClip = useCallback(
+    (clip: Clip) => {
+      void updateClip(
+        clip.id,
+        { saved: !clip.saved },
+        clip.saved ? "Removed from Saved" : "Saved",
+      );
+    },
+    [updateClip],
+  );
+
+  const handleTrashClip = useCallback(
+    (clip: Clip) => {
+      if (clip.trashedAt) void restoreClip(clip);
+      else void trashClip(clip);
+    },
+    [restoreClip, trashClip],
+  );
+
+  const handleOpenUrl = useCallback((clip: Clip) => {
+    if (isUrl(clip.text.trim())) {
+      void openUrl(normalizeUrl(clip.text.trim()));
+    }
+  }, []);
 
   const selectWorkspace = (id: string) => {
     setSpecialView(null);
@@ -617,7 +679,7 @@ export function LibraryApp() {
 
         <nav className="side-nav">
           {FILTER_LIST.map((f) => {
-            const count = countForFilter(clips, f.id);
+            const count = filterCounts[f.id] ?? 0;
             const active =
               specialView === null && filter === f.id && !tag && !source && !workspace;
             return (
@@ -708,9 +770,7 @@ export function LibraryApp() {
           </div>
           <div className="side-tags">
             {workspaces.map((w) => {
-              const count = clips.filter(
-                (c) => c.workspaceId === w.id && !c.trashedAt && !c.archived,
-              ).length;
+              const count = workspaceCounts.get(w.id) ?? 0;
               return (
                 <div
                   key={w.id}
@@ -1130,33 +1190,15 @@ export function LibraryApp() {
                                 ? workspaceNames.get(clip.workspaceId)
                                 : undefined
                             }
-                            onOpen={() => setDetailId(clip.id)}
-                            onCopy={() => void copyClip(clip)}
-                            onPin={() =>
-                              void updateClip(
-                                clip.id,
-                                { pinned: !clip.pinned },
-                                clip.pinned ? "Unpinned" : "Pinned",
-                              )
-                            }
-                            onSave={() =>
-                              void updateClip(
-                                clip.id,
-                                { saved: !clip.saved },
-                                clip.saved ? "Removed from Saved" : "Saved",
-                              )
-                            }
-                            onTrash={() =>
-                              clip.trashedAt ? void restoreClip(clip) : void trashClip(clip)
-                            }
-                            onOpenUrl={() => {
-                              if (isUrl(clip.text.trim())) {
-                                void openUrl(normalizeUrl(clip.text.trim()));
-                              }
-                            }}
+                            onOpen={openDetail}
+                            onCopy={copyClip}
+                            onPin={handlePinClip}
+                            onSave={handleSaveClip}
+                            onTrash={handleTrashClip}
+                            onOpenUrl={handleOpenUrl}
                             onTagClick={selectTag}
                             onSourceClick={selectSource}
-                            onToggleCheckbox={(idx) => toggleCheckbox(clip, idx)}
+                            onToggleCheckbox={toggleCheckbox}
                           />
                         ))}
                       </div>
@@ -1253,7 +1295,7 @@ export function LibraryApp() {
         settings={settings}
         update={updateSettings}
         clips={clips}
-        sampleCount={clips.filter((c) => c.isSeed).length}
+        sampleCount={filteredSampleCount}
         onLoadSamples={async () => {
           try {
             const count = await api.loadSamples();

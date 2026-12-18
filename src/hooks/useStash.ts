@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, onClipsChanged } from "../lib/api";
+import { api, onClipsChanged, onMetaChanged } from "../lib/api";
 import { isLightHex } from "../lib/format";
 import {
   DEFAULT_SETTINGS,
@@ -42,38 +42,78 @@ export function useToast() {
   return { toast, showToast, dismissToast: () => setToast(null) };
 }
 
-export function useStashData() {
+export function useStashData(enabled = true) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
+  const loadedRef = useRef(false);
+  const debounceRef = useRef<number | null>(null);
 
-  const reload = useCallback(async () => {
+  const reloadClips = useCallback(async () => {
     try {
-      const [c, s, w] = await Promise.all([
-        api.listClips(),
-        api.listSnippets(),
-        api.listWorkspaces(),
-      ]);
+      const c = await api.listClips();
       setClips(c);
-      setSnippets(s);
-      setWorkspaces(w);
+      loadedRef.current = true;
     } catch (err) {
-      console.error("Failed to load Stash data", err);
+      console.error("Failed to load clips", err);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void reload();
-    const off = onClipsChanged(() => {
-      void reload();
-    });
-    return off;
-  }, [reload]);
+  const reloadMeta = useCallback(async () => {
+    try {
+      const [s, w] = await Promise.all([api.listSnippets(), api.listWorkspaces()]);
+      setSnippets(s);
+      setWorkspaces(w);
+    } catch (err) {
+      console.error("Failed to load snippets/workspaces", err);
+    }
+  }, []);
 
-  return { clips, snippets, workspaces, loading, reload };
+  const reload = useCallback(async () => {
+    await Promise.all([reloadClips(), reloadMeta()]);
+  }, [reloadClips, reloadMeta]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    // First activation loads everything; subsequent activations refresh only clips
+    // while keeping the cached list on screen for instant panel opening.
+    if (loadedRef.current) void reloadClips();
+    else void reload();
+
+    const offClips = onClipsChanged(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = null;
+        void reloadClips();
+      }, 120);
+    });
+    const offMeta = onMetaChanged(() => {
+      void reloadMeta();
+    });
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void reloadClips();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      offClips();
+      offMeta();
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+    };
+  }, [enabled, reload, reloadClips, reloadMeta]);
+
+  return { clips, snippets, workspaces, loading: enabled && loading, reload };
 }
 
 export function useStashSettings() {

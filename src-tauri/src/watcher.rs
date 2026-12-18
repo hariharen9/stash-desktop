@@ -50,7 +50,7 @@ pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
 }
 
 pub fn thumbnail_data_url(img: &RgbaImage) -> Option<String> {
-    let max_dim = 480u32;
+    let max_dim = 320u32;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return None;

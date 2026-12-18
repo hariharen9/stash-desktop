@@ -29,6 +29,10 @@ fn emit_changed(app: &AppHandle) {
     let _ = app.emit("clips-changed", ());
 }
 
+fn emit_meta_changed(app: &AppHandle) {
+    let _ = app.emit("meta-changed", ());
+}
+
 fn set_suppress(state: &AppState, hash: String) {
     *state.suppress_hash.lock().unwrap() = Some((hash, Instant::now()));
 }
@@ -253,6 +257,12 @@ fn clear_history(app: AppHandle, state: State<'_, AppState>) -> Result<(), Strin
     }
     emit_changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+fn get_clip_thumbnail(state: State<'_, AppState>, id: String) -> Option<String> {
+    let conn = state.db.lock().unwrap();
+    db::get_clip_thumbnail(&conn, &id)
 }
 
 #[tauri::command]
@@ -573,7 +583,7 @@ fn save_snippet(
         let conn = state.db.lock().unwrap();
         db::save_snippet(&conn, id, title, body)?
     };
-    emit_changed(&app);
+    emit_meta_changed(&app);
     Ok(res)
 }
 
@@ -583,7 +593,7 @@ fn delete_snippet(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
         let conn = state.db.lock().unwrap();
         db::delete_snippet(&conn, &id)?;
     }
-    emit_changed(&app);
+    emit_meta_changed(&app);
     Ok(())
 }
 
@@ -604,7 +614,7 @@ fn save_workspace(
         let conn = state.db.lock().unwrap();
         db::save_workspace(&conn, id, name)?
     };
-    emit_changed(&app);
+    emit_meta_changed(&app);
     Ok(res)
 }
 
@@ -614,6 +624,7 @@ fn delete_workspace(app: AppHandle, state: State<'_, AppState>, id: String) -> R
         let conn = state.db.lock().unwrap();
         db::delete_workspace(&conn, &id)?;
     }
+    emit_meta_changed(&app);
     emit_changed(&app);
     Ok(())
 }
@@ -735,6 +746,7 @@ fn enrich_clip(app: AppHandle, state: State<'_, AppState>, id: String) -> Result
 #[tauri::command]
 fn load_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
     let count = seed::load_samples(&app, &state)?;
+    emit_meta_changed(&app);
     emit_changed(&app);
     Ok(count)
 }
@@ -742,6 +754,7 @@ fn load_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usize, Str
 #[tauri::command]
 fn unload_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
     let count = seed::unload_samples(&state)?;
+    emit_meta_changed(&app);
     emit_changed(&app);
     Ok(count)
 }
@@ -1350,6 +1363,7 @@ fn toggle_panel(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
         let visible = panel.is_visible().unwrap_or(false);
         if visible {
+            let _ = panel.emit("panel-hidden", ());
             let _ = panel.hide();
         } else {
             show_panel_now(app);
@@ -1518,6 +1532,7 @@ pub fn run() {
             empty_trash,
             clear_history,
             get_clip_image,
+            get_clip_thumbnail,
             paste_clip,
             copy_text,
             paste_text,
@@ -1573,6 +1588,7 @@ pub fn run() {
             }
             tauri::WindowEvent::Focused(false) => {
                 if window.label() == "panel" {
+                    let _ = window.emit("panel-hidden", ());
                     let _ = window.hide();
                 }
             }

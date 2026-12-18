@@ -535,7 +535,7 @@ pub fn decrypt_all_rows(conn: &Connection, dek: &[u8]) -> Result<Vec<VaultItem>,
 
 pub fn spawn_vault_auto_lock(app: AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(15));
         let state = app.state::<AppState>();
         let mut session = state.vault.lock().unwrap();
         if session.is_unlocked() {

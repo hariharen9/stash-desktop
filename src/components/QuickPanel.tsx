@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -32,6 +33,7 @@ import {
   isTauri,
   mockGetClipboard,
   onClipboardSkipped,
+  onPanelHidden,
   onPanelShown,
   onSnipSaved,
   openUrl,
@@ -62,6 +64,7 @@ import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
 import { ClipPreview } from "./ClipPreview";
 import { FilterIcon } from "./icons";
+import { LazyClipImage } from "./LazyClipImage";
 import { VaultPanel } from "./VaultPanel";
 import { EmptyState, KindBadge, Kbd, TagPill, Toast } from "./ui";
 
@@ -113,7 +116,7 @@ function ClipRowPreview({
   if (kind === "image") {
     return (
       <div className="row-image">
-        {clip.thumbData ? <img src={clip.thumbData} alt="" /> : <span>Image</span>}
+        <LazyClipImage clipId={clip.id} thumbData={clip.thumbData} />
       </div>
     );
   }
@@ -201,25 +204,27 @@ function ClipRowPreview({
   );
 }
 
-function ClipRow({
+const ClipRow = memo(function ClipRow({
   clip,
   active,
   query,
-  onClick,
-  onDoubleClick,
+  index,
+  onSelect,
+  onPaste,
 }: {
   clip: Clip;
   active: boolean;
   query: string;
-  onClick: () => void;
-  onDoubleClick: () => void;
+  index: number;
+  onSelect: (index: number) => void;
+  onPaste: (index: number) => void;
 }) {
   return (
     <button
       type="button"
       className={`panel-row${active ? " active" : ""}${clip.pinned ? " pinned" : ""}`}
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
+      onClick={() => onSelect(index)}
+      onDoubleClick={() => onPaste(index)}
     >
       <div className="panel-row-top">
         <KindBadge clip={clip} />
@@ -248,27 +253,29 @@ function ClipRow({
       </div>
     </button>
   );
-}
+});
 
-function SnippetRow({
+const SnippetRow = memo(function SnippetRow({
   snippet,
   active,
   query,
-  onClick,
-  onDoubleClick,
+  index,
+  onSelect,
+  onPaste,
 }: {
   snippet: Snippet;
   active: boolean;
   query: string;
-  onClick: () => void;
-  onDoubleClick: () => void;
+  index: number;
+  onSelect: (index: number) => void;
+  onPaste: (index: number) => void;
 }) {
   return (
     <button
       type="button"
       className={`panel-row${active ? " active" : ""}`}
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
+      onClick={() => onSelect(index)}
+      onDoubleClick={() => onPaste(index)}
     >
       <div className="panel-row-top">
         <span className="kind-badge" style={{ background: "#ffd93d" }}>
@@ -284,7 +291,7 @@ function SnippetRow({
       </div>
     </button>
   );
-}
+});
 
 export function QuickPanel({
   embedded = false,
@@ -293,10 +300,13 @@ export function QuickPanel({
   embedded?: boolean;
   onClose?: () => void;
 }) {
-  const { clips, snippets, loading, reload } = useStashData();
+  // In Tauri the panel starts hidden; stay dormant (no data loads/subscriptions)
+  // until it is actually shown so background RAM stays minimal.
+  const [active, setActive] = useState(() => !isTauri());
+  const { clips, snippets, loading, reload } = useStashData(active);
   const { settings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
-  const vault = useVault();
+  const vault = useVault(active);
   const [vaultMode, setVaultMode] = useState(false);
 
   const [query, setQuery] = useState("");
@@ -374,16 +384,26 @@ export function QuickPanel({
     };
     refreshTarget();
     const off = onPanelShown(() => {
-      void reload();
+      setActive(true);
+      if (active) void reload();
       refreshTarget();
       setVaultMode(false);
       setQuery("");
       setFilter("all");
       setSelectedIndex(0);
-      window.setTimeout(focusSearch, 40);
+      focusSearch();
+      window.requestAnimationFrame(focusSearch);
     });
-    return off;
-  }, [reload, focusSearch]);
+    const offHidden = onPanelHidden(() => {
+      setActive(false);
+      setVaultMode(false);
+      setQuery("");
+    });
+    return () => {
+      off();
+      offHidden();
+    };
+  }, [reload, focusSearch, active]);
 
   useEffect(() => {
     focusSearch();
@@ -452,24 +472,14 @@ export function QuickPanel({
     [showToast],
   );
 
-  const handlePasteSelected = useCallback(
-    async (opts?: { plain?: boolean; keepOpen?: boolean }) => {
+  const pasteClipItem = useCallback(
+    async (clip: Clip, opts?: { plain?: boolean; keepOpen?: boolean }) => {
       const keepOpen = opts?.keepOpen ?? false;
       const auto = settings.autoPaste && !keepOpen;
       try {
-        if (selectedSnippet) {
-          const expanded = expandSnippet(selectedSnippet.body, {
-            clipboard: mockGetClipboard(),
-          });
-          await api.pasteText(expanded, auto);
-          showToast(keepOpen || !isTauri() ? "Copied snippet" : "Pasted snippet");
-          if (isTauri() && auto) setQuery("");
-          return;
-        }
-        if (!selectedClip) return;
         const smartPlain = prefersPlainText(targetApp?.app);
         const plain = Boolean(opts?.plain) || smartPlain;
-        await api.pasteClip(selectedClip.id, plain, auto);
+        await api.pasteClip(clip.id, plain, auto);
         showToast(
           keepOpen || !isTauri()
             ? "Copied to clipboard"
@@ -485,7 +495,60 @@ export function QuickPanel({
         showToast(err instanceof Error ? err.message : "Couldn't paste");
       }
     },
-    [selectedClip, selectedSnippet, settings.autoPaste, showToast, targetApp?.app],
+    [settings.autoPaste, targetApp?.app, showToast],
+  );
+
+  const handlePasteSelected = useCallback(
+    async (opts?: { plain?: boolean; keepOpen?: boolean }) => {
+      const keepOpen = opts?.keepOpen ?? false;
+      const auto = settings.autoPaste && !keepOpen;
+      if (selectedSnippet) {
+        try {
+          const expanded = expandSnippet(selectedSnippet.body, {
+            clipboard: mockGetClipboard(),
+          });
+          await api.pasteText(expanded, auto);
+          showToast(keepOpen || !isTauri() ? "Copied snippet" : "Pasted snippet");
+          if (isTauri() && auto) setQuery("");
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : "Couldn't paste");
+        }
+        return;
+      }
+      if (selectedClip) await pasteClipItem(selectedClip, opts);
+    },
+    [selectedClip, selectedSnippet, settings.autoPaste, showToast, pasteClipItem],
+  );
+
+  const handleSelectRow = useCallback((index: number) => {
+    setSelectedIndex(index);
+  }, []);
+
+  const handlePasteClipAt = useCallback(
+    (index: number) => {
+      setSelectedIndex(index);
+      const clip = filteredClips[index];
+      if (clip) void pasteClipItem(clip);
+    },
+    [filteredClips, pasteClipItem],
+  );
+
+  const handlePasteSnippetAt = useCallback(
+    (index: number) => {
+      setSelectedIndex(index);
+      const snippet = filteredSnippets[index];
+      if (!snippet) return;
+      const expanded = expandSnippet(snippet.body, { clipboard: mockGetClipboard() });
+      const auto = settings.autoPaste;
+      void api
+        .pasteText(expanded, auto)
+        .then(() => {
+          showToast(isTauri() ? (auto ? "Pasted snippet" : "Copied snippet") : "Copied snippet");
+          if (isTauri() && auto) setQuery("");
+        })
+        .catch((err) => showToast(err instanceof Error ? err.message : "Couldn't paste"));
+    },
+    [filteredSnippets, settings.autoPaste, showToast],
   );
 
   const handleCopySelected = useCallback(async () => {
@@ -604,6 +667,7 @@ export function QuickPanel({
   }, [transformedResult, showToast]);
 
   const closePanel = useCallback(() => {
+    setActive(false);
     if (embedded) {
       onClose?.();
       return;
@@ -881,11 +945,9 @@ export function QuickPanel({
                 snippet={s}
                 active={i === selectedIndex}
                 query={query}
-                onClick={() => setSelectedIndex(i)}
-                onDoubleClick={() => {
-                  setSelectedIndex(i);
-                  void handlePasteSelected();
-                }}
+                index={i}
+                onSelect={handleSelectRow}
+                onPaste={handlePasteSnippetAt}
               />
             ))
           ) : (
@@ -895,11 +957,9 @@ export function QuickPanel({
                 clip={clip}
                 active={i === selectedIndex}
                 query={query}
-                onClick={() => setSelectedIndex(i)}
-                onDoubleClick={() => {
-                  setSelectedIndex(i);
-                  void handlePasteSelected();
-                }}
+                index={i}
+                onSelect={handleSelectRow}
+                onPaste={handlePasteClipAt}
               />
             ))
           )}

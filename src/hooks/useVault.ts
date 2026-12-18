@@ -9,7 +9,7 @@ const EMPTY_STATUS: VaultStatus = {
   trashCount: 0,
 };
 
-export function useVault() {
+export function useVault(enabled = true) {
   const [status, setStatus] = useState<VaultStatus>(EMPTY_STATUS);
   const [items, setItems] = useState<VaultItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -17,6 +17,7 @@ export function useVault() {
   const [loaded, setLoaded] = useState(false);
 
   const reload = useCallback(async () => {
+    if (!enabled) return;
     try {
       const st = await api.vaultStatus();
       setStatus(st);
@@ -31,9 +32,13 @@ export function useVault() {
     } finally {
       setLoaded(true);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      setItems([]);
+      return;
+    }
     void reload();
     const offChanged = onVaultChanged(() => {
       void reload();
@@ -46,25 +51,22 @@ export function useVault() {
       offChanged();
       offLocked();
     };
-  }, [reload]);
+  }, [enabled, reload]);
 
-  // Lock when the app window is hidden/minimized, and refresh status periodically
-  // so backend auto-lock (5 min idle / screen lock) is reflected in the UI.
+  // Lock when the app window is hidden/minimized. Backend auto-lock emits events,
+  // so no polling timer is needed (saves background CPU/IPC).
   useEffect(() => {
+    if (!enabled) return;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         void api.vaultLock().catch(() => {});
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
-    const timer = window.setInterval(() => {
-      void reload();
-    }, 30_000);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      window.clearInterval(timer);
     };
-  }, [reload]);
+  }, [enabled]);
 
   const run = useCallback(
     async <T,>(fn: () => Promise<T>): Promise<T | null> => {

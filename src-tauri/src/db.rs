@@ -7,6 +7,10 @@ use uuid::Uuid;
 
 const CLIP_COLS: &str = "id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes, is_seed";
 
+/// Same as CLIP_COLS but omits thumbnail payloads. List queries stay lightweight;
+/// thumbnails are lazy-loaded per visible image via `get_clip_thumbnail`.
+const CLIP_LIST_COLS: &str = "id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, NULL as thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes, is_seed";
+
 pub fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
@@ -397,6 +401,18 @@ pub fn insert_or_bump_clip(conn: &Connection, new: NewClip) -> Result<(Clip, boo
     Ok((clip, false))
 }
 
+pub fn get_clip_thumbnail(conn: &Connection, id: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT thumb_data FROM clips WHERE id = ?1",
+        params![id],
+        |r| r.get::<_, Option<String>>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .flatten()
+}
+
 pub fn get_clip(conn: &Connection, id: &str) -> Result<Option<Clip>, String> {
     conn.query_row(
         &format!("SELECT {CLIP_COLS} FROM clips WHERE id = ?1"),
@@ -468,7 +484,7 @@ pub fn list_clips(
         let mut fts_vals = vals.clone();
         fts_vals.push(SqlValue::Text(fts_query));
         let sql = format!(
-            "SELECT {CLIP_COLS} FROM clips WHERE {} {}",
+            "SELECT {CLIP_LIST_COLS} FROM clips WHERE {} {}",
             fts_conds.join(" AND "),
             order
         );
@@ -502,7 +518,7 @@ pub fn list_clips(
     } else {
         format!("WHERE {}", conds.join(" AND "))
     };
-    let sql = format!("SELECT {CLIP_COLS} FROM clips {where_clause} {order}");
+    let sql = format!("SELECT {CLIP_LIST_COLS} FROM clips {where_clause} {order}");
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(vals.iter()), row_to_clip)
@@ -1443,6 +1459,28 @@ mod tests {
         assert_eq!(second.id, first.id);
         assert_eq!(second.use_count, 2);
         assert_eq!(list_clips(&conn, None, None, None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn list_payload_omits_thumbnails_and_lazy_thumbnail_returns_them() {
+        let conn = memory_db();
+        let mut img = sample("", "image", "img:thumbtest");
+        img.thumb_data = Some("data:image/png;base64,AAAA".into());
+        let (clip, _) = insert_or_bump_clip(&conn, img).unwrap();
+        let listed = list_clips(&conn, None, None, None).unwrap();
+        assert!(listed.iter().all(|c| c.thumb_data.is_none()));
+        assert_eq!(
+            get_clip_thumbnail(&conn, &clip.id).as_deref(),
+            Some("data:image/png;base64,AAAA")
+        );
+        assert_eq!(
+            get_clip(&conn, &clip.id)
+                .unwrap()
+                .unwrap()
+                .thumb_data
+                .as_deref(),
+            Some("data:image/png;base64,AAAA")
+        );
     }
 
     #[test]

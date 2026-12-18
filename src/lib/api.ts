@@ -56,12 +56,17 @@ export function getWindowLabel(): "main" | "panel" | "snip" {
 
 const MOCK_KEY = "stash-desktop-mock-v1";
 const mockListeners = new Set<() => void>();
+const mockMetaListeners = new Set<() => void>();
 const mockVaultListeners = new Set<() => void>();
 let mockClipboardText = "";
 let mockVaultUnlocked = false;
 
 function emitMock() {
   for (const cb of mockListeners) cb();
+}
+
+function emitMetaMock() {
+  for (const cb of mockMetaListeners) cb();
 }
 
 function emitVaultMock() {
@@ -431,7 +436,14 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
   const db = loadMock();
   switch (cmd) {
     case "list_clips": {
-      return db.clips as unknown as T;
+      // Mirror Rust: list payload omits thumbnail blobs; fetched lazily per view.
+      return db.clips.map((c) =>
+        c.thumbData ? { ...c, thumbData: undefined } : c,
+      ) as unknown as T;
+    }
+    case "get_clip_thumbnail": {
+      const c = db.clips.find((x) => x.id === args.id);
+      return (c?.thumbData ?? null) as unknown as T;
     }
     case "get_clip": {
       return (db.clips.find((c) => c.id === args.id) ?? null) as T;
@@ -575,7 +587,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
             updatedAt: now,
           };
           saveMock(db);
-          emitMock();
+          emitMetaMock();
           return db.snippets[idx] as T;
         }
       }
@@ -588,13 +600,13 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       };
       db.snippets.unshift(snippet);
       saveMock(db);
-      emitMock();
+      emitMetaMock();
       return snippet as T;
     }
     case "delete_snippet": {
       db.snippets = db.snippets.filter((s) => s.id !== args.id);
       saveMock(db);
-      emitMock();
+      emitMetaMock();
       return undefined as T;
     }
     case "list_workspaces": {
@@ -609,7 +621,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
         if (idx >= 0) {
           db.workspaces[idx] = { ...db.workspaces[idx], name, updatedAt: now };
           saveMock(db);
-          emitMock();
+          emitMetaMock();
           return db.workspaces[idx] as T;
         }
       }
@@ -621,7 +633,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       };
       db.workspaces.push(ws);
       saveMock(db);
-      emitMock();
+      emitMetaMock();
       return ws as T;
     }
     case "delete_workspace": {
@@ -630,6 +642,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
         if (c.workspaceId === args.id) c.workspaceId = undefined;
       }
       saveMock(db);
+      emitMetaMock();
       emitMock();
       return undefined as T;
     }
@@ -780,6 +793,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       db.snippets = [...userSnippets, ...seeded.snippets];
       db.workspaces = [...userWorkspaces, ...seeded.workspaces];
       saveMock(db);
+      emitMetaMock();
       emitMock();
       return seeded.clips.length as unknown as T;
     }
@@ -798,6 +812,7 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       db.snippets = db.snippets.filter((s) => !/^snip-\d+$/.test(s.id));
       db.workspaces = db.workspaces.filter((w) => !/^ws-\d+$/.test(w.id));
       saveMock(db);
+      emitMetaMock();
       emitMock();
       return removed as unknown as T;
     }
@@ -1098,6 +1113,9 @@ export const api = {
   getClipImage(id: string): Promise<string | null> {
     return call<string | null>("get_clip_image", { id });
   },
+  getClipThumbnail(id: string): Promise<string | null> {
+    return call<string | null>("get_clip_thumbnail", { id });
+  },
   pasteClip(id: string, plain = false, auto = true): Promise<void> {
     return call<void>("paste_clip", { id, plain, auto });
   },
@@ -1331,6 +1349,37 @@ export function onSnipStarted(cb: () => void): () => void {
   let unlisten: UnlistenFn | undefined;
   let cancelled = false;
   void listen("snip-started", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onMetaChanged(cb: () => void): () => void {
+  if (!isTauri()) {
+    mockMetaListeners.add(cb);
+    return () => mockMetaListeners.delete(cb);
+  }
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("meta-changed", cb).then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+export function onPanelHidden(cb: () => void): () => void {
+  if (!isTauri()) return () => {};
+  let unlisten: UnlistenFn | undefined;
+  let cancelled = false;
+  void listen("panel-hidden", cb).then((fn) => {
     if (cancelled) fn();
     else unlisten = fn;
   });
