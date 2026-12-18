@@ -25,6 +25,11 @@ A native, local-first clipboard manager and information library for Windows, mac
 - **OCR**: optional Tesseract CLI integration extracts text from images/screenshots (auto on capture when available, or manual “Extract text (OCR)” in the detail sheet); OCR text is searchable and shown under image previews.
 - **Smart search**: searches OCR text, descriptions, site names, file paths, and synonyms (`screenshot` → image, `repo` → GitHub, `spreadsheet` → table), with snooze/resurface awareness.
 
+### Sample pack (Settings → Sample pack)
+- One-click **Load / Reload / Unload sample pack** that showcases the full product without touching your own clips.
+- Includes 25 sample clips: enriched link cards (GitHub, YouTube, article OG, PDF, Hacker News, 99acres, MagicBricks), spreadsheet table, copied files, generated moodboard/error-screenshot/floorplan images (one with OCR text), colors, TypeScript/JSON code, checklist & recipe notes, rich HTML/RTF memo, masked sensitive key, snoozed clip, resurfacing old save, archived and trashed clips — plus 3 workspaces and 4 snippets.
+- Sample data is flagged with `is_seed`; unloading removes only sample clips, snippets, workspaces, and generated image blobs.
+
 ### Link enrichment, organization & migration
 - **Native Rust link enrichment** (5s timeout): YouTube oEmbed, GitHub repo stats, X/fxtwitter, npm, PyPI, Hacker News, Stack Overflow, Spotify, Vimeo, Wikipedia, Reddit, direct images, PDFs, plus generic Open Graph / Twitter / `<title>` / favicon parser with fallbacks. Enriched title, description, site name, thumbnail, and favicon render as rich link cards; links can be re-fetched from the detail sheet.
 - **Auto-tagging**: built-in kind tags (video, repo, pdf…), housing portal tags, plus user **domain → tag** and **keyword → tag** rules configured in Settings.

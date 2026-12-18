@@ -3,6 +3,7 @@ mod metadata;
 mod models;
 mod ocr;
 mod platform;
+mod seed;
 mod state;
 mod watcher;
 
@@ -729,6 +730,20 @@ fn enrich_clip(app: AppHandle, state: State<'_, AppState>, id: String) -> Result
 }
 
 #[tauri::command]
+fn load_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
+    let count = seed::load_samples(&app, &state)?;
+    emit_changed(&app);
+    Ok(count)
+}
+
+#[tauri::command]
+fn unload_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
+    let count = seed::unload_samples(&state)?;
+    emit_changed(&app);
+    Ok(count)
+}
+
+#[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> Settings {
     state.settings.lock().unwrap().clone()
 }
@@ -1053,6 +1068,8 @@ pub fn run() {
             get_snip_info,
             finish_snip,
             cancel_snip,
+            load_samples,
+            unload_samples,
             get_settings,
             update_settings,
             get_autostart,

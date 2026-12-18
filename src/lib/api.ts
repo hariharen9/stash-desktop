@@ -95,6 +95,7 @@ function seedMock(): MockDB {
     sensitive: false,
     tags: [] as string[],
     useCount: 1,
+    isSeed: true,
   };
   const clips: Clip[] = [
     {
@@ -735,6 +736,36 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
     case "cancel_snip": {
       return undefined as T;
     }
+    case "load_samples": {
+      const seeded = seedMock();
+      const userClips = db.clips.filter((c) => !c.isSeed);
+      const userSnippets = db.snippets.filter((s) => !/^snip-\d+$/.test(s.id));
+      const userWorkspaces = db.workspaces.filter((w) => !/^ws-\d+$/.test(w.id));
+      db.clips = [...userClips, ...seeded.clips];
+      db.snippets = [...userSnippets, ...seeded.snippets];
+      db.workspaces = [...userWorkspaces, ...seeded.workspaces];
+      saveMock(db);
+      emitMock();
+      return seeded.clips.length as unknown as T;
+    }
+    case "unload_samples": {
+      const removed = db.clips.filter((c) => c.isSeed).length;
+      const removedWs = new Set(
+        db.workspaces.filter((w) => /^ws-\d+$/.test(w.id)).map((w) => w.id),
+      );
+      db.clips = db.clips
+        .filter((c) => !c.isSeed)
+        .map((c) =>
+          c.workspaceId && removedWs.has(c.workspaceId)
+            ? { ...c, workspaceId: undefined }
+            : c,
+        );
+      db.snippets = db.snippets.filter((s) => !/^snip-\d+$/.test(s.id));
+      db.workspaces = db.workspaces.filter((w) => !/^ws-\d+$/.test(w.id));
+      saveMock(db);
+      emitMock();
+      return removed as unknown as T;
+    }
     case "get_settings": {
       return db.settings as unknown as T;
     }
@@ -900,6 +931,12 @@ export const api = {
   },
   cancelSnip(): Promise<void> {
     return call<void>("cancel_snip");
+  },
+  loadSamples(): Promise<number> {
+    return call<number>("load_samples");
+  },
+  unloadSamples(): Promise<number> {
+    return call<number>("unload_samples");
   },
   getSettings(): Promise<Settings> {
     return call<Settings>("get_settings");

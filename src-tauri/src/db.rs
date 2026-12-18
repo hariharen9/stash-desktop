@@ -5,7 +5,7 @@ use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 use std::path::Path;
 use uuid::Uuid;
 
-const CLIP_COLS: &str = "id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes";
+const CLIP_COLS: &str = "id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes, is_seed";
 
 pub fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
@@ -153,7 +153,8 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             trashed_at INTEGER,
             snoozed_until INTEGER,
             content_hash TEXT NOT NULL,
-            size_bytes INTEGER NOT NULL DEFAULT 0
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            is_seed INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_clips_hash ON clips(content_hash);
         CREATE INDEX IF NOT EXISTS idx_clips_created ON clips(created_at);
@@ -163,13 +164,15 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
             title TEXT NOT NULL,
             body TEXT NOT NULL,
             created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            is_seed INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS workspaces (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            is_seed INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -189,6 +192,9 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
     ensure_column(&conn, "clips", "ocr_text", "TEXT");
     ensure_column(&conn, "clips", "workspace_id", "TEXT");
     ensure_column(&conn, "clips", "loading", "INTEGER NOT NULL DEFAULT 0");
+    ensure_column(&conn, "clips", "is_seed", "INTEGER NOT NULL DEFAULT 0");
+    ensure_column(&conn, "snippets", "is_seed", "INTEGER NOT NULL DEFAULT 0");
+    ensure_column(&conn, "workspaces", "is_seed", "INTEGER NOT NULL DEFAULT 0");
 
     // FTS5 is available in bundled SQLite; if not, search falls back to LIKE.
     ensure_fts(&conn);
@@ -237,6 +243,7 @@ fn row_to_clip(row: &Row<'_>) -> rusqlite::Result<Clip> {
         snoozed_until: row.get(31)?,
         content_hash: row.get(32)?,
         size_bytes: row.get(33)?,
+        is_seed: row.get::<_, i64>(34)? != 0,
     })
 }
 
@@ -1186,6 +1193,157 @@ pub fn delete_workspace(conn: &Connection, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- Sample pack / seed data ----------
+
+pub struct SeedClip {
+    pub kind: String,
+    pub text: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub favicon_url: Option<String>,
+    pub html: Option<String>,
+    pub rtf: Option<String>,
+    pub files: Vec<String>,
+    pub blob_path: Option<String>,
+    pub thumb_data: Option<String>,
+    pub image_width: Option<i64>,
+    pub image_height: Option<i64>,
+    pub ocr_text: Option<String>,
+    pub source_app: Option<String>,
+    pub source_window: Option<String>,
+    pub tags: Vec<String>,
+    pub note: Option<String>,
+    pub status: Option<String>,
+    pub workspace_id: Option<String>,
+    pub pinned: bool,
+    pub saved: bool,
+    pub archived: bool,
+    pub sensitive: bool,
+    pub use_count: i64,
+    pub created_at: i64,
+    pub last_used_at: i64,
+    pub trashed_at: Option<i64>,
+    pub snoozed_until: Option<i64>,
+    pub content_hash: String,
+    pub size_bytes: i64,
+}
+
+pub fn insert_seed_clip(conn: &Connection, clip: SeedClip) -> Result<String, String> {
+    let id = Uuid::new_v4().to_string();
+    let tags = clean_tags(clip.tags);
+    let files_json = if clip.files.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&clip.files).unwrap_or_else(|_| "[]".into()))
+    };
+    conn.execute(
+        "INSERT INTO clips (id, kind, text, title, description, site_name, thumbnail_url, favicon_url, html, rtf, files_json, blob_path, thumb_data, image_width, image_height, ocr_text, source_app, source_window, tags, note, status, workspace_id, pinned, saved, archived, sensitive, loading, use_count, created_at, last_used_at, trashed_at, snoozed_until, content_hash, size_bytes, is_seed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 0, ?27, ?28, ?29, ?30, ?31, ?32, ?33, 1)",
+        params![
+            id,
+            clip.kind,
+            clip.text,
+            clip.title,
+            clip.description,
+            clip.site_name,
+            clip.thumbnail_url,
+            clip.favicon_url,
+            clip.html,
+            clip.rtf,
+            files_json,
+            clip.blob_path,
+            clip.thumb_data,
+            clip.image_width,
+            clip.image_height,
+            clip.ocr_text,
+            clip.source_app,
+            clip.source_window,
+            serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into()),
+            clip.note,
+            clip.status,
+            clip.workspace_id,
+            if clip.pinned { 1 } else { 0 },
+            if clip.saved { 1 } else { 0 },
+            if clip.archived { 1 } else { 0 },
+            if clip.sensitive { 1 } else { 0 },
+            clip.use_count,
+            clip.created_at,
+            clip.last_used_at,
+            clip.trashed_at,
+            clip.snoozed_until,
+            clip.content_hash,
+            clip.size_bytes,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(c) = get_clip(conn, &id)? {
+        fts_upsert(conn, &c);
+    }
+    Ok(id)
+}
+
+pub fn insert_seed_snippet(conn: &Connection, title: &str, body: &str) -> Result<String, String> {
+    let id = Uuid::new_v4().to_string();
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO snippets (id, title, body, created_at, updated_at, is_seed) VALUES (?1, ?2, ?3, ?4, ?4, 1)",
+        params![id, title, body, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+pub fn insert_seed_workspace(conn: &Connection, name: &str) -> Result<String, String> {
+    let id = Uuid::new_v4().to_string();
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO workspaces (id, name, created_at, updated_at, is_seed) VALUES (?1, ?2, ?3, ?3, 1)",
+        params![id, name, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+/// Remove all sample clips, snippets, and workspaces. Returns blob paths to delete.
+pub fn unload_seed_data(conn: &Connection) -> Result<Vec<String>, String> {
+    let rows: Vec<(String, Option<String>)> = {
+        let mut stmt = conn
+            .prepare("SELECT id, blob_path FROM clips WHERE is_seed = 1")
+            .map_err(|e| e.to_string())?;
+        let mapped = stmt
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in mapped {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+    let mut blobs = Vec::new();
+    for (id, blob) in rows {
+        fts_delete(conn, &id);
+        if let Some(b) = blob {
+            blobs.push(b);
+        }
+    }
+    conn.execute("DELETE FROM clips WHERE is_seed = 1", [])
+        .map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE clips SET workspace_id = NULL WHERE workspace_id IN (SELECT id FROM workspaces WHERE is_seed = 1)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM workspaces WHERE is_seed = 1", [])
+        .map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM snippets WHERE is_seed = 1", [])
+        .map_err(|e| e.to_string())?;
+    Ok(blobs)
+}
+
 // ---------- Settings ----------
 
 pub fn get_settings(conn: &Connection) -> Settings {
@@ -1501,6 +1659,65 @@ mod tests {
         delete_workspace(&conn, &ws.id).unwrap();
         let c = get_clip(&conn, &clip.id).unwrap().unwrap();
         assert!(c.workspace_id.is_none());
+    }
+
+    #[test]
+    fn seed_data_loads_and_unloads_without_touching_user_clips() {
+        let conn = memory_db();
+        let (user_clip, _) =
+            insert_or_bump_clip(&conn, sample("user note", "text", "txt:user")).unwrap();
+        let ws = insert_seed_workspace(&conn, "Sample Workspace").unwrap();
+        insert_seed_snippet(&conn, "Sample snippet", "Hello {{date}}").unwrap();
+        let seed_id = insert_seed_clip(
+            &conn,
+            SeedClip {
+                kind: "text".into(),
+                text: "sample note".into(),
+                title: Some("Sample".into()),
+                description: None,
+                site_name: None,
+                thumbnail_url: None,
+                favicon_url: None,
+                html: None,
+                rtf: None,
+                files: Vec::new(),
+                blob_path: None,
+                thumb_data: None,
+                image_width: None,
+                image_height: None,
+                ocr_text: None,
+                source_app: Some("Sample".into()),
+                source_window: None,
+                tags: vec!["demo".into()],
+                note: None,
+                status: None,
+                workspace_id: Some(ws.clone()),
+                pinned: false,
+                saved: true,
+                archived: false,
+                sensitive: false,
+                use_count: 1,
+                created_at: now_ms(),
+                last_used_at: now_ms(),
+                trashed_at: None,
+                snoozed_until: None,
+                content_hash: "seed:test".into(),
+                size_bytes: 11,
+            },
+        )
+        .unwrap();
+        assert_eq!(list_clips(&conn, Some("all"), None, None).unwrap().len(), 2);
+        assert_eq!(list_workspaces(&conn).unwrap().len(), 1);
+        assert_eq!(list_snippets(&conn).unwrap().len(), 1);
+        assert!(get_clip(&conn, &seed_id).unwrap().unwrap().is_seed);
+
+        let blobs = unload_seed_data(&conn).unwrap();
+        assert!(blobs.is_empty());
+        let clips = list_clips(&conn, Some("all"), None, None).unwrap();
+        assert_eq!(clips.len(), 1);
+        assert_eq!(clips[0].id, user_clip.id);
+        assert!(list_workspaces(&conn).unwrap().is_empty());
+        assert!(list_snippets(&conn).unwrap().is_empty());
     }
 
     #[test]

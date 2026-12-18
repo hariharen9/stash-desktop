@@ -1162,6 +1162,23 @@ export function LibraryApp() {
         settings={settings}
         update={updateSettings}
         clips={clips}
+        sampleCount={clips.filter((c) => c.isSeed).length}
+        onLoadSamples={async () => {
+          try {
+            const count = await api.loadSamples();
+            showToast(`Loaded ${count} sample clips ✓`);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : "Couldn't load samples");
+          }
+        }}
+        onUnloadSamples={async () => {
+          try {
+            const count = await api.unloadSamples();
+            showToast(`Removed ${count} sample clip${count === 1 ? "" : "s"}`);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : "Couldn't unload samples");
+          }
+        }}
         onClearHistory={clearHistory}
         onEmptyTrash={emptyTrash}
         onToast={showToast}

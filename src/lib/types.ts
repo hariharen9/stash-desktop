@@ -35,6 +35,7 @@ export interface Clip {
   snoozedUntil?: number;
   contentHash: string;
   sizeBytes: number;
+  isSeed?: boolean;
 }
 
 export interface ClipPatch {

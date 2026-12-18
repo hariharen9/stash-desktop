@@ -37,6 +37,7 @@ pub struct Clip {
     pub snoozed_until: Option<i64>,
     pub content_hash: String,
     pub size_bytes: i64,
+    pub is_seed: bool,
 }
 
 #[derive(Deserialize, Default, Debug)]

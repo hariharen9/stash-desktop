@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Database, Keyboard, Trash2 } from "lucide-react";
+import { Database, Keyboard, PackageOpen, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatBytes, formatHotkey } from "../lib/format";
 import { ACCENT_PALETTE, type Clip, type Settings } from "../lib/types";
@@ -11,6 +11,9 @@ export function SettingsSheet({
   settings,
   update,
   clips,
+  sampleCount,
+  onLoadSamples,
+  onUnloadSamples,
   onClearHistory,
   onEmptyTrash,
   onToast,
@@ -20,10 +23,14 @@ export function SettingsSheet({
   settings: Settings;
   update: (patch: Partial<Settings>) => Promise<string | null>;
   clips: Clip[];
+  sampleCount: number;
+  onLoadSamples: () => Promise<void>;
+  onUnloadSamples: () => Promise<void>;
   onClearHistory: () => void;
   onEmptyTrash: () => void;
   onToast: (msg: string) => void;
 }) {
+  const [sampleBusy, setSampleBusy] = useState(false);
   const [ignoreText, setIgnoreText] = useState(settings.ignoreApps.join("\n"));
   const [domainText, setDomainText] = useState(
     settings.domainTagRules.map((r) => `${r.domain} = ${r.tag}`).join("\n"),
@@ -377,6 +384,58 @@ export function SettingsSheet({
           <p className="mut small" style={{ marginTop: 8 }}>
             Saved and pinned items are never removed by Clear history. Trash items are
             permanently deleted.
+          </p>
+        </section>
+
+        <section className="set-sec">
+          <div className="set-sec-ttl">
+            <PackageOpen size={13} /> Sample pack
+          </div>
+          <p className="mut small" style={{ marginTop: 0 }}>
+            Load a showcase library with enriched link cards (GitHub, YouTube, PDF, HN,
+            housing portals), a spreadsheet table, copied files, generated screenshots
+            with OCR text, colors, code, rich HTML/RTF notes, checklists, a masked
+            sensitive clip, snoozed &amp; resurfacing clips, archived/trash items, three
+            workspaces, and four snippets.
+          </p>
+          <div className="row gap-8 wrap">
+            <button
+              type="button"
+              className="btn pri"
+              disabled={sampleBusy}
+              onClick={() => {
+                setSampleBusy(true);
+                void onLoadSamples().finally(() => setSampleBusy(false));
+              }}
+            >
+              <PackageOpen size={15} />
+              {sampleBusy
+                ? "Loading…"
+                : sampleCount > 0
+                  ? `Reload sample pack (${sampleCount})`
+                  : "Load sample pack"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={sampleBusy || sampleCount === 0}
+              onClick={() => {
+                setSampleBusy(true);
+                void onUnloadSamples().finally(() => setSampleBusy(false));
+              }}
+            >
+              <Trash2 size={15} /> Unload samples
+            </button>
+            <span className="mut small">
+              {sampleCount > 0
+                ? `${sampleCount} sample clips currently loaded`
+                : "No sample clips loaded"}
+            </span>
+          </div>
+          <p className="mut small" style={{ marginTop: 8 }}>
+            Samples are tagged internally and can be removed without touching your own
+            clips. Unloading removes only sample clips, sample snippets, and sample
+            workspaces.
           </p>
         </section>
 
