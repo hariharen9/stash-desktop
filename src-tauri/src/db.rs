@@ -413,35 +413,38 @@ pub fn list_clips(
     tag: Option<&str>,
     query: Option<&str>,
 ) -> Result<Vec<Clip>, String> {
-    let filter = filter.unwrap_or("all");
     let mut conds: Vec<String> = Vec::new();
     let mut vals: Vec<SqlValue> = Vec::new();
     let now = now_ms();
 
-    match filter {
-        "trash" => conds.push("trashed_at IS NOT NULL".into()),
-        "archived" => {
-            conds.push("trashed_at IS NULL".into());
-            conds.push("archived = 1".into());
-        }
-        _ => {
-            conds.push("trashed_at IS NULL".into());
-            conds.push("archived = 0".into());
-            match filter {
-                "saved" => conds.push("saved = 1".into()),
-                "history" => conds.push("saved = 0".into()),
-                "pinned" => conds.push("pinned = 1".into()),
-                "untagged" => conds.push("(tags = '[]' OR tags = '')".into()),
-                "snoozed" => {
-                    conds.push("snoozed_until IS NOT NULL".into());
-                    conds.push("snoozed_until > ?".into());
-                    vals.push(SqlValue::Integer(now));
+    // No filter means "everything" (including archived and trashed clips) so the
+    // UI can show Trash/Archived views from the full local dataset.
+    if let Some(filter) = filter {
+        match filter {
+            "trash" => conds.push("trashed_at IS NOT NULL".into()),
+            "archived" => {
+                conds.push("trashed_at IS NULL".into());
+                conds.push("archived = 1".into());
+            }
+            _ => {
+                conds.push("trashed_at IS NULL".into());
+                conds.push("archived = 0".into());
+                match filter {
+                    "saved" => conds.push("saved = 1".into()),
+                    "history" => conds.push("saved = 0".into()),
+                    "pinned" => conds.push("pinned = 1".into()),
+                    "untagged" => conds.push("(tags = '[]' OR tags = '')".into()),
+                    "snoozed" => {
+                        conds.push("snoozed_until IS NOT NULL".into());
+                        conds.push("snoozed_until > ?".into());
+                        vals.push(SqlValue::Integer(now));
+                    }
+                    "link" | "image" | "code" | "color" | "text" | "table" | "files" => {
+                        conds.push("kind = ?".into());
+                        vals.push(SqlValue::Text(filter.to_string()));
+                    }
+                    _ => {}
                 }
-                "link" | "image" | "code" | "color" | "text" | "table" | "files" => {
-                    conds.push("kind = ?".into());
-                    vals.push(SqlValue::Text(filter.to_string()));
-                }
-                _ => {}
             }
         }
     }
@@ -494,11 +497,12 @@ pub fn list_clips(
         }
     }
 
-    let sql = format!(
-        "SELECT {CLIP_COLS} FROM clips WHERE {} {}",
-        conds.join(" AND "),
-        order
-    );
+    let where_clause = if conds.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", conds.join(" AND "))
+    };
+    let sql = format!("SELECT {CLIP_COLS} FROM clips {where_clause} {order}");
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(vals.iter()), row_to_clip)
@@ -1439,6 +1443,48 @@ mod tests {
         assert_eq!(second.id, first.id);
         assert_eq!(second.use_count, 2);
         assert_eq!(list_clips(&conn, None, None, None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn unfiltered_list_includes_trashed_and_archived_clips() {
+        let conn = memory_db();
+        let (active, _) =
+            insert_or_bump_clip(&conn, sample("active clip", "text", "txt:active")).unwrap();
+        let (archived, _) =
+            insert_or_bump_clip(&conn, sample("archived clip", "text", "txt:arch")).unwrap();
+        let (trashed, _) =
+            insert_or_bump_clip(&conn, sample("trashed clip", "text", "txt:trash")).unwrap();
+        update_clip(
+            &conn,
+            &archived.id,
+            ClipPatch {
+                archived: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        trash_clip(&conn, &trashed.id).unwrap();
+
+        // Full dataset (what the frontend loads) includes every state.
+        let all = list_clips(&conn, None, None, None).unwrap();
+        let ids: Vec<String> = all.into_iter().map(|c| c.id).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids.contains(&active.id));
+        assert!(ids.contains(&archived.id));
+        assert!(ids.contains(&trashed.id));
+
+        // "all" filter excludes archived/trash, while dedicated filters still work.
+        let visible = list_clips(&conn, Some("all"), None, None).unwrap();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, active.id);
+        assert_eq!(
+            list_clips(&conn, Some("trash"), None, None).unwrap()[0].id,
+            trashed.id
+        );
+        assert_eq!(
+            list_clips(&conn, Some("archived"), None, None).unwrap()[0].id,
+            archived.id
+        );
     }
 
     #[test]
