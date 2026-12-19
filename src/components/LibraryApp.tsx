@@ -24,6 +24,7 @@ import {
   onSnipSaved,
 } from "../lib/api";
 import {
+  cleanTag,
   detectKindFromText,
   extractInlineTags,
   isUrl,
@@ -48,6 +49,7 @@ import { useVault } from "../hooks/useVault";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
 import { ImportExportSheet } from "./ImportExportSheet";
+import { BulkActionBar } from "./library/BulkActionBar";
 import { ClipCard } from "./library/ClipCard";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { LibrarySidebar, type SpecialView } from "./library/LibrarySidebar";
@@ -111,6 +113,8 @@ export function LibraryApp() {
     open: boolean;
     tab: "import" | "export";
   }>({ open: false, tab: "import" });
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const {
     items: filteredClips,
@@ -193,6 +197,134 @@ export function LibraryApp() {
   useEffect(() => {
     if (detailId && !detailClip) setDetailId(null);
   }, [detailId, detailClip]);
+
+  // Clear selection when navigating across filters, workspaces, or special views.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [filter, tag, source, workspace, specialView]);
+
+  const toggleSelect = useCallback((clip: Clip) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(clip.id)) next.delete(clip.id);
+      else next.add(clip.id);
+      return next;
+    });
+  }, []);
+
+  const selectAllVisible = useCallback(() => {
+    setSelectedIds(new Set(filteredClips.map((c) => c.id)));
+  }, [filteredClips]);
+
+  const toggleSelectAllVisible = useCallback(() => {
+    setSelectedIds((prev) => {
+      const allSelected =
+        filteredClips.length > 0 && filteredClips.every((c) => prev.has(c.id));
+      return allSelected ? new Set() : new Set(filteredClips.map((c) => c.id));
+    });
+  }, [filteredClips]);
+
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const selectedClips = useMemo(
+    () =>
+      filteredClips.filter((c) => selectedIds.has(c.id)),
+    [filteredClips, selectedIds],
+  );
+
+  const runBulk = useCallback(
+    async (action: () => Promise<string | void>) => {
+      setBulkBusy(true);
+      try {
+        const msg = await action();
+        if (msg) showToast(msg);
+        setSelectedIds(new Set());
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Bulk action failed");
+      } finally {
+        setBulkBusy(false);
+      }
+    },
+    [showToast],
+  );
+
+  const handleBulkAddTag = useCallback(
+    (rawTag: string) => {
+      const cleaned = cleanTag(rawTag);
+      if (!cleaned || selectedClips.length === 0) return;
+      void runBulk(async () => {
+        await Promise.all(
+          selectedClips.map((c) => {
+            if (c.tags.includes(cleaned)) return Promise.resolve(null);
+            return api.updateClip(c.id, { tags: [...c.tags, cleaned] });
+          }),
+        );
+        return `Tagged ${selectedClips.length} clip${selectedClips.length === 1 ? "" : "s"} with #${cleaned}`;
+      });
+    },
+    [selectedClips, runBulk],
+  );
+
+  const handleBulkMoveWorkspace = useCallback(
+    (workspaceId: string) => {
+      if (selectedClips.length === 0) return;
+      const wsLabel = workspaceId
+        ? workspaceNames.get(workspaceId) ?? "workspace"
+        : "Unassigned";
+      void runBulk(async () => {
+        await Promise.all(
+          selectedClips.map((c) => api.updateClip(c.id, { workspaceId })),
+        );
+        return `Moved ${selectedClips.length} clip${selectedClips.length === 1 ? "" : "s"} to ${wsLabel}`;
+      });
+    },
+    [selectedClips, workspaceNames, runBulk],
+  );
+
+  const handleBulkToggleArchive = useCallback(() => {
+    if (selectedClips.length === 0) return;
+    const archiving = filter !== "archived";
+    void runBulk(async () => {
+      await Promise.all(
+        selectedClips.map((c) => api.updateClip(c.id, { archived: archiving })),
+      );
+      return `${archiving ? "Archived" : "Unarchived"} ${selectedClips.length} clip${selectedClips.length === 1 ? "" : "s"}`;
+    });
+  }, [selectedClips, filter, runBulk]);
+
+  const handleBulkTrashOrRestore = useCallback(() => {
+    if (selectedClips.length === 0) return;
+    const ids = selectedClips.map((c) => c.id);
+    if (filter === "trash") {
+      void runBulk(async () => {
+        await Promise.all(ids.map((id) => api.restoreClip(id)));
+        return `Restored ${ids.length} clip${ids.length === 1 ? "" : "s"}`;
+      });
+    } else {
+      void runBulk(async () => {
+        await Promise.all(ids.map((id) => api.trashClip(id)));
+        showToast(
+          `Moved ${ids.length} clip${ids.length === 1 ? "" : "s"} to trash`,
+          "Undo",
+          () => {
+            void Promise.all(ids.map((id) => api.restoreClip(id)));
+          },
+        );
+      });
+    }
+  }, [selectedClips, filter, runBulk, showToast]);
+
+  const handleBulkMoveToVault = useCallback(() => {
+    if (selectedClips.length === 0) return;
+    void runBulk(async () => {
+      let moved = 0;
+      for (const c of selectedClips) {
+        await api.vaultMoveClip(c.id);
+        moved++;
+      }
+      return `Moved ${moved} clip${moved === 1 ? "" : "s"} to Vault`;
+    });
+  }, [selectedClips, runBulk]);
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
@@ -643,6 +775,9 @@ export function LibraryApp() {
                 <LibraryTable
                   clips={filteredClips}
                   query={query}
+                  selectedIds={selectedIds}
+                  onToggleSelect={toggleSelect}
+                  onToggleSelectAll={toggleSelectAllVisible}
                   onOpen={openDetail}
                   onCopy={(c) => void copyClip(c)}
                   onSave={handleSaveClip}
@@ -673,6 +808,9 @@ export function LibraryApp() {
                                 ? workspaceNames.get(clip.workspaceId)
                                 : undefined
                             }
+                            selected={selectedIds.has(clip.id)}
+                            selectionMode={selectedIds.size > 0}
+                            onToggleSelect={toggleSelect}
                             onOpen={openDetail}
                             onCopy={(c) => void copyClip(c)}
                             onPin={handlePinClip}
@@ -863,6 +1001,22 @@ export function LibraryApp() {
           </div>
         </div>
       )}
+
+      <BulkActionBar
+        count={selectedIds.size}
+        totalVisible={filteredClips.length}
+        isTrash={filter === "trash"}
+        isArchived={filter === "archived"}
+        workspaces={workspaces}
+        busy={bulkBusy}
+        onSelectAll={selectAllVisible}
+        onClear={clearSelection}
+        onAddTag={handleBulkAddTag}
+        onMoveWorkspace={handleBulkMoveWorkspace}
+        onToggleArchive={handleBulkToggleArchive}
+        onTrashOrRestore={handleBulkTrashOrRestore}
+        onMoveToVault={handleBulkMoveToVault}
+      />
 
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

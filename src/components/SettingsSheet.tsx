@@ -49,6 +49,7 @@ export function SettingsSheet({
   );
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [ocrReady, setOcrReady] = useState<boolean | null>(null);
+  const [ocrEngine, setOcrEngine] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
@@ -77,6 +78,10 @@ export function SettingsSheet({
       .ocrAvailable()
       .then(setOcrReady)
       .catch(() => setOcrReady(false));
+    void api
+      .ocrEngine()
+      .then(setOcrEngine)
+      .catch(() => setOcrEngine(null));
   }, [open]);
 
   const parseRuleLines = (text: string) =>
@@ -350,10 +355,10 @@ export function SettingsSheet({
               <strong>OCR screenshots & images</strong>
               <span className="mut small block">
                 {ocrReady === null
-                  ? "Checking Tesseract OCR…"
+                  ? "Checking OCR engine…"
                   : ocrReady
-                    ? "Tesseract detected — image text is indexed for search."
-                    : "Tesseract CLI not found on PATH — install Tesseract to enable OCR."}
+                    ? `${ocrEngine ?? "OCR"} active — image text is indexed for search.`
+                    : "No OCR engine available — on Linux, install Tesseract CLI to enable OCR."}
               </span>
             </span>
           </label>

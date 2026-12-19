@@ -2792,3 +2792,75 @@ button.tag-pill:hover {
   -webkit-line-clamp: 2;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Multi-select & floating bulk action bar                            */
+/* ------------------------------------------------------------------ */
+.select-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.45;
+  transition: opacity 0.12s ease;
+}
+.select-check.always,
+.clip-card:hover .select-check,
+.clip-card:focus-within .select-check,
+.clip-card.selected .select-check,
+.select-check:checked {
+  opacity: 1;
+}
+.clip-card.selected {
+  outline: 3px solid var(--ac);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--ac) 12%, var(--card));
+}
+.cmp-table tr.selected td {
+  background: color-mix(in srgb, var(--ac) 16%, var(--card));
+}
+.bulk-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  max-width: min(92vw, 920px);
+  padding: 10px 14px;
+  background: var(--card);
+  border: 2.5px solid var(--bd);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--bd);
+}
+.bulk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ac);
+  color: var(--on);
+  border: 2px solid var(--bd);
+}
+.bulk-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bulk-inline-form input {
+  width: 110px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 2px solid var(--bd);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}

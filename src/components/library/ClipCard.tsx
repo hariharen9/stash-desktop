@@ -22,6 +22,9 @@ export const ClipCard = memo(function ClipCard({
   clip,
   query,
   workspaceName,
+  selected = false,
+  selectionMode = false,
+  onToggleSelect,
   onOpen,
   onCopy,
   onPin,
@@ -35,6 +38,9 @@ export const ClipCard = memo(function ClipCard({
   clip: Clip;
   query: string;
   workspaceName?: string;
+  selected?: boolean;
+  selectionMode?: boolean;
+  onToggleSelect?: (clip: Clip) => void;
   onOpen: (clip: Clip) => void;
   onCopy: (clip: Clip) => void;
   onPin: (clip: Clip) => void;
@@ -54,14 +60,30 @@ export const ClipCard = memo(function ClipCard({
 
   return (
     <article
-      className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}`}
+      className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}${selected ? " selected" : ""}`}
       tabIndex={0}
-      onClick={() => onOpen(clip)}
+      onClick={(e) => {
+        if ((e.shiftKey || selectionMode) && onToggleSelect) {
+          onToggleSelect(clip);
+          return;
+        }
+        onOpen(clip);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") onOpen(clip);
       }}
     >
       <div className="clip-card-top">
+        {onToggleSelect && (
+          <input
+            type="checkbox"
+            className="select-check"
+            checked={selected}
+            aria-label={`Select clip ${clip.title ?? clip.id}`}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => onToggleSelect(clip)}
+          />
+        )}
         <KindBadge clip={clip} />
         {statusInfo && (
           <span className="status-pill" style={{ background: statusInfo.color }}>

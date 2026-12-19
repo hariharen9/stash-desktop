@@ -783,6 +783,9 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
     case "ocr_available": {
       return false as unknown as T;
     }
+    case "ocr_engine": {
+      return "Unavailable (browser preview)" as unknown as T;
+    }
     case "ocr_clip": {
       return null as unknown as T;
     }
@@ -1201,6 +1204,9 @@ export const api = {
   },
   ocrAvailable(): Promise<boolean> {
     return call<boolean>("ocr_available");
+  },
+  ocrEngine(): Promise<string> {
+    return call<string>("ocr_engine");
   },
   ocrClip(id: string): Promise<string | null> {
     return call<string | null>("ocr_clip", { id });

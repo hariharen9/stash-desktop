@@ -381,6 +381,7 @@ pub fn run() {
             commands::clips::paste_text,
             commands::clips::get_target_app,
             commands::clips::ocr_available,
+            commands::clips::ocr_engine,
             commands::clips::ocr_clip,
             commands::clips::enrich_clip,
             commands::meta::show_main_window,

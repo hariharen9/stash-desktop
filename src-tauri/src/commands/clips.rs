@@ -371,6 +371,11 @@ pub fn ocr_available() -> bool {
 }
 
 #[tauri::command]
+pub fn ocr_engine() -> String {
+    ocr::engine_label().to_string()
+}
+
+#[tauri::command]
 pub fn ocr_clip(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -387,7 +392,7 @@ pub fn ocr_clip(
         return Err("Clip has no image".into());
     };
     if !ocr::available() {
-        return Err("Tesseract OCR is not installed or not on PATH".into());
+        return Err("No OCR engine available on this system (install Tesseract CLI on Linux)".into());
     }
     let Some(text) = ocr::run_ocr(&path) else {
         return Ok(None);

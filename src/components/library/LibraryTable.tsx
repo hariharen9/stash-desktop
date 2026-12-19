@@ -8,6 +8,9 @@ import { KindBadge, TagPill } from "../ui";
 export function LibraryTable({
   clips,
   query,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
   onOpen,
   onCopy,
   onSave,
@@ -16,17 +19,31 @@ export function LibraryTable({
 }: {
   clips: Clip[];
   query: string;
+  selectedIds: Set<string>;
+  onToggleSelect: (clip: Clip) => void;
+  onToggleSelectAll: () => void;
   onOpen: (clip: Clip) => void;
   onCopy: (clip: Clip) => void;
   onSave: (clip: Clip) => void;
   onRestore: (clip: Clip) => void;
   onTrash: (clip: Clip) => void;
 }) {
+  const allSelected =
+    clips.length > 0 && clips.every((c) => selectedIds.has(c.id));
   return (
     <div className="table-wrap card">
       <table className="cmp-table">
         <thead>
           <tr>
+            <th style={{ width: 34 }}>
+              <input
+                type="checkbox"
+                className="select-check always"
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                aria-label="Select all visible clips"
+              />
+            </th>
             <th>Type</th>
             <th>Clip</th>
             <th>Source</th>
@@ -36,8 +53,29 @@ export function LibraryTable({
           </tr>
         </thead>
         <tbody>
-          {clips.map((clip) => (
-            <tr key={clip.id} onClick={() => onOpen(clip)}>
+          {clips.map((clip) => {
+            const isSelected = selectedIds.has(clip.id);
+            return (
+            <tr
+              key={clip.id}
+              className={isSelected ? "selected" : undefined}
+              onClick={(e) => {
+                if (e.shiftKey || selectedIds.size > 0) {
+                  onToggleSelect(clip);
+                  return;
+                }
+                onOpen(clip);
+              }}
+            >
+              <td onClick={(e) => e.stopPropagation()}>
+                <input
+                  type="checkbox"
+                  className="select-check always"
+                  checked={isSelected}
+                  onChange={() => onToggleSelect(clip)}
+                  aria-label={`Select clip ${clip.title ?? clip.id}`}
+                />
+              </td>
               <td>
                 <KindBadge clip={clip} />
               </td>
@@ -113,7 +151,8 @@ export function LibraryTable({
                 </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
