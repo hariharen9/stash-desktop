@@ -1,33 +1,15 @@
 import {
-  memo,
   useCallback,
   useEffect,
   useMemo,
   useState,
   type FormEvent,
-  type MouseEvent,
 } from "react";
 import {
-  AlarmClock,
-  ArrowUpDown,
-  ArrowUpRight,
-  Copy,
   FolderKanban,
-  HelpCircle,
-  LayoutGrid,
-  Lock,
   Monitor,
-  Pencil,
   Pin,
   Plus,
-  RotateCcw,
-  Scissors,
-  Search,
-  Settings,
-  Sparkles,
-  Star,
-  SunMoon,
-  Table2,
   Trash2,
   X,
   Zap,
@@ -42,14 +24,12 @@ import {
   onSnipSaved,
 } from "../lib/api";
 import {
-  cleanTag,
   detectKindFromText,
-  effectiveKind,
   extractInlineTags,
   isUrl,
   normalizeUrl,
 } from "../lib/detect";
-import { dayLabel, formatHotkey, timeAgo } from "../lib/format";
+import { dayLabel } from "../lib/format";
 import {
   collectSources,
   collectTags,
@@ -59,7 +39,6 @@ import {
 } from "../lib/search";
 import {
   FILTER_LIST,
-  STATUS_LIST,
   type Clip,
   type ClipPatch,
   type ViewFilter,
@@ -67,18 +46,18 @@ import {
 } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
-import { ClipPreview } from "./ClipPreview";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
-import { FilterIcon, StatusIcon } from "./icons";
 import { ImportExportSheet } from "./ImportExportSheet";
+import { ClipCard } from "./library/ClipCard";
+import { LibraryHeader } from "./library/LibraryHeader";
+import { LibrarySidebar, type SpecialView } from "./library/LibrarySidebar";
+import { LibraryTable } from "./library/LibraryTable";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
 import { SnippetsView } from "./SnippetsView";
 import { VaultView } from "./VaultView";
-import { EmptyState, Kbd, KindBadge, Sheet, TagPill, Toast } from "./ui";
-
-type SpecialView = "snippets" | "vault" | null;
+import { EmptyState, Sheet, Toast } from "./ui";
 
 interface ConfirmState {
   title: string;
@@ -104,203 +83,6 @@ function groupClips(
   }
   return [...map.entries()].map(([label, items]) => ({ label, items }));
 }
-
-const ClipCard = memo(function ClipCard({
-  clip,
-  query,
-  workspaceName,
-  onOpen,
-  onCopy,
-  onPin,
-  onSave,
-  onTrash,
-  onOpenUrl,
-  onTagClick,
-  onSourceClick,
-  onToggleCheckbox,
-}: {
-  clip: Clip;
-  query: string;
-  workspaceName?: string;
-  onOpen: (clip: Clip) => void;
-  onCopy: (clip: Clip) => void;
-  onPin: (clip: Clip) => void;
-  onSave: (clip: Clip) => void;
-  onTrash: (clip: Clip) => void;
-  onOpenUrl: (clip: Clip) => void;
-  onTagClick: (tag: string) => void;
-  onSourceClick: (source: string) => void;
-  onToggleCheckbox: (clip: Clip, lineIndex: number) => void;
-}) {
-  const kind = effectiveKind(clip);
-  const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
-  const snoozedFuture =
-    clip.snoozedUntil !== undefined && clip.snoozedUntil > Date.now();
-  const snoozeDue =
-    clip.snoozedUntil !== undefined && clip.snoozedUntil <= Date.now();
-  return (
-    <article
-      className={`card clip-card${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}`}
-      tabIndex={0}
-      onClick={() => onOpen(clip)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onOpen(clip);
-      }}
-    >
-      <div className="clip-card-top">
-        <KindBadge clip={clip} />
-        {statusInfo && (
-          <span className="status-pill" style={{ background: statusInfo.color }}>
-            <StatusIcon value={statusInfo.value} size={11} /> {statusInfo.label}
-          </span>
-        )}
-        {clip.saved && (
-          <span className="pill subtle" title="Saved to library">
-            <Star size={11} color="#b35c00" /> saved
-          </span>
-        )}
-        {snoozedFuture && (
-          <span className="pill" style={{ background: "#d0bfff" }}>
-            <AlarmClock size={11} color="#5f3dc4" /> snoozed
-          </span>
-        )}
-        {snoozeDue && (
-          <span className="pill" style={{ background: "#ffd93d" }}>
-            <AlarmClock size={11} color="#7a4a00" /> due
-          </span>
-        )}
-        {workspaceName && (
-          <span className="pill" style={{ background: "#c0eb75" }}>
-            <FolderKanban size={11} color="#365314" /> {workspaceName}
-          </span>
-        )}
-        <span className="sp" />
-        <span className="mut small">{timeAgo(clip.lastUsedAt)}</span>
-        {clip.useCount > 1 && (
-          <span className="use-pill" title={`Copied ${clip.useCount} times`}>
-            ×{clip.useCount}
-          </span>
-        )}
-      </div>
-
-      <div className="clip-card-content">
-        <ClipPreview
-          clip={clip}
-          query={query}
-          compact
-          onToggleCheckbox={(idx) => onToggleCheckbox(clip, idx)}
-        />
-      </div>
-
-      {clip.note && (
-        <div className="card-note">
-          <span className="note-mark">
-            <Pencil size={12} color="#7a4a00" />
-          </span>{" "}
-          {clip.note}
-        </div>
-      )}
-
-      <div className="clip-card-meta">
-        {clip.sourceApp && (
-          <button
-            type="button"
-            className="meta-chip clickable"
-            title={clip.sourceWindow ?? undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSourceClick(clip.sourceApp!);
-            }}
-          >
-            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
-          </button>
-        )}
-        {clip.tags.slice(0, 5).map((t) => (
-          <TagPill key={t} tag={t} onClick={() => onTagClick(t)} />
-        ))}
-        {clip.tags.length > 5 && <span className="mut small">+{clip.tags.length - 5}</span>}
-      </div>
-
-      <div className="clip-card-actions">
-        {clip.trashedAt ? (
-          <>
-            <button
-              type="button"
-              className="btn tiny pri"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTrash(clip);
-              }}
-            >
-              <RotateCcw size={13} /> Restore
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn tiny pri"
-              title="Copy to clipboard"
-              onClick={(e) => {
-                e.stopPropagation();
-                onCopy(clip);
-              }}
-            >
-              <Copy size={13} /> Copy
-            </button>
-            {kind === "link" && (
-              <button
-                type="button"
-                className="btn tiny"
-                title="Open link"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenUrl(clip);
-                }}
-              >
-                <ArrowUpRight size={13} /> Open
-              </button>
-            )}
-            <span className="sp" />
-            <button
-              type="button"
-              className={`icon-btn${clip.pinned ? " on" : ""}`}
-              title={clip.pinned ? "Unpin" : "Pin"}
-              onClick={(e) => {
-                e.stopPropagation();
-                onPin(clip);
-              }}
-            >
-              <Pin size={14} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn${clip.saved ? " on" : ""}`}
-              title={clip.saved ? "Remove from Saved" : "Save"}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSave(clip);
-              }}
-            >
-              <Star size={14} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn danger"
-              title="Move to trash"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTrash(clip);
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </>
-        )}
-      </div>
-    </article>
-  );
-});
 
 export function LibraryApp() {
   const { clips, snippets, workspaces, loading } = useStashData();
@@ -358,7 +140,7 @@ export function LibraryApp() {
     return map;
   }, [clips]);
 
-  const filteredSampleCount = useMemo(
+  const sampleCount = useMemo(
     () => clips.reduce((n, c) => n + (c.isSeed ? 1 : 0), 0),
     [clips],
   );
@@ -386,8 +168,7 @@ export function LibraryApp() {
         window.removeEventListener("stash-show-main", onMain);
       };
     }
-    const off = onPanelShown(() => setPanelPreview(false));
-    return off;
+    return onPanelShown(() => setPanelPreview(false));
   }, []);
 
   useEffect(() => {
@@ -515,12 +296,23 @@ export function LibraryApp() {
     void api.showPanel();
   };
 
+  const startSnip = () => {
+    void api.startSnip().catch((err) => {
+      showToast(err instanceof Error ? err.message : "Couldn't start snip");
+    });
+  };
+
   const selectFilter = (f: ViewFilter) => {
     setSpecialView(null);
     setFilter(f);
     setTag(null);
     setSource(null);
     setWorkspace(null);
+  };
+
+  const selectSpecialView = (view: SpecialView) => {
+    setSpecialView(view);
+    if (view === "vault") setDetailId(null);
   };
 
   const selectTag = useCallback((t: string) => {
@@ -596,7 +388,9 @@ export function LibraryApp() {
     }
     try {
       await api.saveWorkspace(workspaceModal.id, name);
-      showToast(workspaceModal.id ? "Workspace renamed" : `Workspace “${name}” created`);
+      showToast(
+        workspaceModal.id ? "Workspace renamed" : `Workspace “${name}” created`,
+      );
       setWorkspaceModal(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Couldn't save workspace");
@@ -606,8 +400,7 @@ export function LibraryApp() {
   const deleteWorkspace = (ws: Workspace) => {
     setConfirmState({
       title: `Delete workspace “${ws.name}”?`,
-      message:
-        "Clips in this workspace are kept — they just become unassigned.",
+      message: "Clips in this workspace are kept — they just become unassigned.",
       confirmLabel: "Delete workspace",
       onConfirm: () => {
         void api
@@ -660,305 +453,55 @@ export function LibraryApp() {
 
   const activeFilterLabel =
     FILTER_LIST.find((f) => f.id === filter)?.label ?? "All clips";
-  const activeWorkspaceName = workspace ? workspaceNames.get(workspace) ?? "Workspace" : null;
+  const activeWorkspaceName = workspace
+    ? workspaceNames.get(workspace) ?? "Workspace"
+    : null;
 
   return (
     <div className="lib-shell">
-      <aside className="sidebar">
-        <div className="side-brand">
-          <span className="logo">Stash</span>
-          <span className="side-badge">DESKTOP</span>
-        </div>
-        <p className="side-tag">save it, find it.</p>
-
-        <button type="button" className="btn pri side-quick" onClick={openQuickPanel}>
-          <Zap size={16} /> Quick Panel
-          <span className="sp" />
-          <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
-        </button>
-
-        <nav className="side-nav">
-          {FILTER_LIST.map((f) => {
-            const count = filterCounts[f.id] ?? 0;
-            const active =
-              specialView === null && filter === f.id && !tag && !source && !workspace;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                className={`side-item${active ? " active" : ""}`}
-                onClick={() => selectFilter(f.id)}
-              >
-                <span className="side-item-label">
-                  <FilterIcon id={f.id} size={15} />
-                  {f.label}
-                </span>
-                <span className="side-count">{count}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={`side-item${specialView === "snippets" ? " active" : ""}`}
-            onClick={() => setSpecialView("snippets")}
-          >
-            <span className="side-item-label">
-              <Sparkles size={15} color="#f08c00" />
-              Snippets
-            </span>
-            <span className="side-count">{snippets.length}</span>
-          </button>
-        </nav>
-
-        {tagCounts.length > 0 && (
-          <div className="side-sec">
-            <div className="side-sec-head">
-              <span>Tags</span>
-              <span className="mut small">{tagCounts.length}</span>
-            </div>
-            <div className="side-tags">
-              {tagCounts.slice(0, 14).map(({ tag: t, count }) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`side-tag${tag === t ? " on" : ""}`}
-                  onClick={() => selectTag(t)}
-                >
-                  <TagPill tag={t} active={tag === t} />
-                  <span className="side-count">{count}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {sourceCounts.length > 0 && (
-          <div className="side-sec">
-            <div className="side-sec-head">
-              <span>Sources</span>
-              <span className="mut small">{sourceCounts.length}</span>
-            </div>
-            <div className="side-tags">
-              {sourceCounts.slice(0, 10).map(({ source: s, count }) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`side-source${source === s ? " on" : ""}`}
-                  onClick={() => selectSource(s)}
-                >
-                  <span className="truncate side-item-label">
-                    <Monitor size={13} color="#1c7ed6" /> {s}
-                  </span>
-                  <span className="side-count">{count}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="side-sec">
-          <div className="side-sec-head">
-            <span>Workspaces</span>
-            <button
-              type="button"
-              className="side-add"
-              onClick={() => setWorkspaceModal({ id: null, name: "" })}
-              title="New workspace"
-            >
-              + New
-            </button>
-          </div>
-          <div className="side-tags">
-            {workspaces.map((w) => {
-              const count = workspaceCounts.get(w.id) ?? 0;
-              return (
-                <div
-                  key={w.id}
-                  className={`side-ws-row${workspace === w.id ? " on" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className={`side-source${workspace === w.id ? " on" : ""}`}
-                    onClick={() => selectWorkspace(w.id)}
-                  >
-                    <span className="truncate side-item-label">
-                      <FolderKanban size={13} color="#5c940d" /> {w.name}
-                    </span>
-                    <span className="side-count">{count}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="side-mini"
-                    title="Rename workspace"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setWorkspaceModal({ id: w.id, name: w.name });
-                    }}
-                  >
-                    <Pencil size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className="side-mini"
-                    title="Delete workspace"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteWorkspace(w);
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              );
-            })}
-            {workspaces.length === 0 && (
-              <div className="mut small">No workspaces yet</div>
-            )}
-          </div>
-        </div>
-
-        <div className="side-sec">
-          <div className="side-sec-head">
-            <span>Privacy</span>
-          </div>
-          <button
-            type="button"
-            className={`side-vault${specialView === "vault" ? " active" : ""}`}
-            onClick={() => {
-              setSpecialView("vault");
-              setDetailId(null);
-            }}
-            title="Encrypted Vault"
-          >
-            <span className="row gap-6">
-              <Lock size={14} />
-              <span>Encrypted Vault</span>
-            </span>
-            <span className="side-count">
-              {!vault.status.exists
-                ? "Set up"
-                : vault.status.unlocked
-                  ? `${vault.status.itemCount} items`
-                  : "Locked"}
-            </span>
-          </button>
-        </div>
-
-        <div className="side-foot">
-          <button type="button" className="btn tiny" onClick={() => setSettingsOpen(true)}>
-            <Settings size={14} /> Settings
-          </button>
-          <button type="button" className="btn tiny" onClick={() => setHelpOpen(true)}>
-            <HelpCircle size={14} /> Shortcuts
-          </button>
-          <button
-            type="button"
-            className="btn tiny"
-            onClick={() => setImportExport({ open: true, tab: "import" })}
-          >
-            <ArrowUpDown size={14} /> Import / Export
-          </button>
-        </div>
-      </aside>
+      <LibrarySidebar
+        hotkey={settings.hotkey}
+        specialView={specialView}
+        filter={filter}
+        tag={tag}
+        source={source}
+        workspace={workspace}
+        filterCounts={filterCounts}
+        snippetsCount={snippets.length}
+        tagCounts={tagCounts}
+        sourceCounts={sourceCounts}
+        workspaces={workspaces}
+        workspaceCounts={workspaceCounts}
+        vaultStatus={vault.status}
+        onOpenQuickPanel={openQuickPanel}
+        onSelectFilter={selectFilter}
+        onSelectSpecialView={selectSpecialView}
+        onSelectTag={selectTag}
+        onSelectSource={selectSource}
+        onSelectWorkspace={selectWorkspace}
+        onNewWorkspace={() => setWorkspaceModal({ id: null, name: "" })}
+        onRenameWorkspace={(w) => setWorkspaceModal({ id: w.id, name: w.name })}
+        onDeleteWorkspace={deleteWorkspace}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+        onOpenImportExport={() => setImportExport({ open: true, tab: "import" })}
+      />
 
       <div className="lib-main">
-        <header className="lib-head">
-          {specialView !== "vault" ? (
-            <>
-              <div className="search-box">
-                <Search size={17} className="search-ic" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search clips, text, tags, apps…"
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    className="icon-btn tiny"
-                    onClick={() => setQuery("")}
-                    aria-label="Clear search"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-
-              <select
-                className="mini-select sort-select"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortMode)}
-                title="Sort clips"
-              >
-                <option value="recent">Recent</option>
-                <option value="oldest">Oldest</option>
-                <option value="used">Most used</option>
-                <option value="az">A → Z</option>
-              </select>
-
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={layout === "cards" ? "on" : ""}
-                  onClick={() => setLayout("cards")}
-                  title="Card view"
-                >
-                  <LayoutGrid size={15} />
-                </button>
-                <button
-                  type="button"
-                  className={layout === "table" ? "on" : ""}
-                  onClick={() => setLayout("table")}
-                  title="Table view"
-                >
-                  <Table2 size={15} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="vault-head-hint">
-              <Lock size={14} /> Vault is encrypted and isolated from clip search
-            </div>
-          )}
-          <span className="sp" />
-
-          <button type="button" className="btn pri" onClick={openQuickPanel}>
-            <Zap size={15} /> Quick Panel
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
-            onClick={() =>
-              void api.startSnip().catch((err) => {
-                showToast(err instanceof Error ? err.message : "Couldn't start snip");
-              })
-            }
-          >
-            <Scissors size={16} />
-          </button>
-          <button type="button" className="icon-btn" onClick={cycleTheme} title="Cycle theme">
-            <SunMoon size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setImportExport({ open: true, tab: "import" })}
-            title="Import & Export"
-          >
-            <ArrowUpDown size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="Settings"
-          >
-            <Settings size={16} />
-          </button>
-        </header>
+        <LibraryHeader
+          specialView={specialView}
+          query={query}
+          sort={sort}
+          layout={layout}
+          onQueryChange={setQuery}
+          onSortChange={setSort}
+          onLayoutChange={setLayout}
+          onOpenQuickPanel={openQuickPanel}
+          onStartSnip={startSnip}
+          onCycleTheme={cycleTheme}
+          onOpenImportExport={() => setImportExport({ open: true, tab: "import" })}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
 
         <main className="lib-content">
           {specialView === "snippets" ? (
@@ -1042,9 +585,18 @@ export function LibraryApp() {
 
               {loading ? (
                 <div className="bento-grid">
-                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "60%" }} /></div>
-                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "72%" }} /></div>
-                  <div className="card"><div className="skel" /><div className="skel" style={{ width: "54%" }} /></div>
+                  <div className="card">
+                    <div className="skel" />
+                    <div className="skel" style={{ width: "60%" }} />
+                  </div>
+                  <div className="card">
+                    <div className="skel" />
+                    <div className="skel" style={{ width: "72%" }} />
+                  </div>
+                  <div className="card">
+                    <div className="skel" />
+                    <div className="skel" style={{ width: "54%" }} />
+                  </div>
                 </div>
               ) : filteredClips.length === 0 ? (
                 <EmptyState
@@ -1069,104 +621,15 @@ export function LibraryApp() {
                   }
                 />
               ) : layout === "table" ? (
-                <div className="table-wrap card">
-                  <table className="cmp-table">
-                    <thead>
-                      <tr>
-                        <th>Type</th>
-                        <th>Clip</th>
-                        <th>Source</th>
-                        <th>Tags</th>
-                        <th>Used</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredClips.map((clip) => (
-                        <tr key={clip.id} onClick={() => setDetailId(clip.id)}>
-                          <td>
-                            <KindBadge clip={clip} />
-                          </td>
-                          <td className="table-clip">
-                            <ClipPreview clip={clip} query={query} compact />
-                          </td>
-                          <td className="mut small">
-                            {clip.sourceApp ?? "—"}
-                            {clip.sourceWindow ? (
-                              <div className="truncate small">{clip.sourceWindow}</div>
-                            ) : null}
-                          </td>
-                          <td>
-                            <div className="row gap-4 wrap">
-                              {clip.tags.map((t) => (
-                                <TagPill key={t} tag={t} />
-                              ))}
-                            </div>
-                          </td>
-                          <td className="mono small">
-                            ×{clip.useCount}
-                            <div className="mut small">{timeAgo(clip.lastUsedAt)}</div>
-                          </td>
-                          <td>
-                            <div className="row gap-4">
-                              <button
-                                type="button"
-                                className="icon-btn tiny"
-                                title="Copy"
-                                onClick={(e: MouseEvent) => {
-                                  e.stopPropagation();
-                                  void copyClip(clip);
-                                }}
-                              >
-                                <Copy size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className={`icon-btn tiny${clip.saved ? " on" : ""}`}
-                                title="Save"
-                                onClick={(e: MouseEvent) => {
-                                  e.stopPropagation();
-                                  void updateClip(
-                                    clip.id,
-                                    { saved: !clip.saved },
-                                    clip.saved ? "Removed from Saved" : "Saved",
-                                  );
-                                }}
-                              >
-                                <Star size={13} />
-                              </button>
-                              {clip.trashedAt ? (
-                                <button
-                                  type="button"
-                                  className="icon-btn tiny"
-                                  title="Restore"
-                                  onClick={(e: MouseEvent) => {
-                                    e.stopPropagation();
-                                    void restoreClip(clip);
-                                  }}
-                                >
-                                  <RotateCcw size={13} />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="icon-btn tiny danger"
-                                  title="Trash"
-                                  onClick={(e: MouseEvent) => {
-                                    e.stopPropagation();
-                                    void trashClip(clip);
-                                  }}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <LibraryTable
+                  clips={filteredClips}
+                  query={query}
+                  onOpen={openDetail}
+                  onCopy={(c) => void copyClip(c)}
+                  onSave={handleSaveClip}
+                  onRestore={(c) => void restoreClip(c)}
+                  onTrash={(c) => void trashClip(c)}
+                />
               ) : (
                 <div className="timeline">
                   {groups.map((group) => (
@@ -1192,7 +655,7 @@ export function LibraryApp() {
                                 : undefined
                             }
                             onOpen={openDetail}
-                            onCopy={copyClip}
+                            onCopy={(c) => void copyClip(c)}
                             onPin={handlePinClip}
                             onSave={handleSaveClip}
                             onTrash={handleTrashClip}
@@ -1296,7 +759,7 @@ export function LibraryApp() {
         settings={settings}
         update={updateSettings}
         clips={clips}
-        sampleCount={filteredSampleCount}
+        sampleCount={sampleCount}
         onLoadSamples={async () => {
           try {
             const count = await api.loadSamples();

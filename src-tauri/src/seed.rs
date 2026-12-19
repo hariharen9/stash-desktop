@@ -467,7 +467,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.source_window = Some("99acres — HSR Layout".into());
         c.tags = vec!["housing".into(), "99acres".into(), "3bhk".into()];
         c.note = Some("Site visit Saturday 11am — ask about parking and water supply.".into());
-        c.status = Some("contacted".into());
+        c.status = Some("follow_up".into());
         c.workspace_id = Some(ws_house.clone());
         c.saved = true;
         c.use_count = 3;
@@ -495,7 +495,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.favicon_url = Some(favicon_svg("M", "#ffa94d"));
         c.source_app = Some("Chrome".into());
         c.tags = vec!["housing".into(), "magicbricks".into()];
-        c.status = Some("visited".into());
+        c.status = Some("done".into());
         c.workspace_id = Some(ws_house.clone());
         c.saved = true;
         c.last_used_at = now - 2 * hour;

@@ -141,16 +141,16 @@ export function KindIcon({
 
 const STATUS_ICONS: Record<ItemStatus, LucideIcon> = {
   shortlisted: Star,
-  contacted: PhoneCall,
-  visited: CheckCircle2,
-  ruled_out: XCircle,
+  follow_up: PhoneCall,
+  done: CheckCircle2,
+  passed: XCircle,
 };
 
 const STATUS_COLORS: Record<ItemStatus, string> = {
   shortlisted: "#b35c00",
-  contacted: "#1864ab",
-  visited: "#2b8a3e",
-  ruled_out: "#c92a2a",
+  follow_up: "#1864ab",
+  done: "#2b8a3e",
+  passed: "#c92a2a",
 };
 
 export function StatusIcon({

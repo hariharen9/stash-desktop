@@ -173,21 +173,6 @@ pub fn compute_auto_tags(
             if path.contains(".pdf") {
                 add("pdf");
             }
-            let portal_tags: &[(&str, &[&str])] = &[
-                ("99acres.com", &["housing", "99acres"]),
-                ("magicbricks.com", &["housing", "magicbricks"]),
-                ("housing.com", &["housing"]),
-                ("nobroker.in", &["housing", "nobroker"]),
-                ("squareyards.com", &["housing"]),
-                ("commonfloor.com", &["housing"]),
-            ];
-            for (domain, portal_tags) in portal_tags {
-                if h == *domain || h.ends_with(&format!(".{domain}")) {
-                    for t in *portal_tags {
-                        add(t);
-                    }
-                }
-            }
         }
     }
 
@@ -434,10 +419,16 @@ mod tests {
 
     #[test]
     fn computes_auto_tags() {
-        let domain_rules = vec![DomainTagRule {
-            domain: "arxiv.org".into(),
-            tag: "research".into(),
-        }];
+        let domain_rules = vec![
+            DomainTagRule {
+                domain: "arxiv.org".into(),
+                tag: "research".into(),
+            },
+            DomainTagRule {
+                domain: "99acres.com".into(),
+                tag: "housing".into(),
+            },
+        ];
         let keyword_rules = vec![KeywordTagRule {
             keyword: "3bhk".into(),
             tag: "3bhk".into(),
@@ -460,6 +451,7 @@ mod tests {
         );
         assert!(tags.contains(&"research".to_string()));
 
+        // Domain rules apply when user configures them (no hardcoded housing portals).
         let tags = compute_auto_tags(
             "link",
             "https://99acres.com/3bhk-flat",
@@ -468,8 +460,16 @@ mod tests {
             true,
         );
         assert!(tags.contains(&"housing".to_string()));
-        assert!(tags.contains(&"99acres".to_string()));
         assert!(tags.contains(&"3bhk".to_string()));
+
+        let no_housing = compute_auto_tags(
+            "link",
+            "https://99acres.com/3bhk-flat",
+            &[],
+            &[],
+            true,
+        );
+        assert!(!no_housing.contains(&"housing".to_string()));
 
         let none = compute_auto_tags("link", "https://github.com/a/b", &[], &[], false);
         assert!(none.is_empty());

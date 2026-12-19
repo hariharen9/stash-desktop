@@ -1,6 +1,6 @@
 export type ClipKind = "text" | "link" | "image" | "code" | "color" | "table" | "files";
 
-export type ItemStatus = "shortlisted" | "contacted" | "visited" | "ruled_out";
+export type ItemStatus = "shortlisted" | "follow_up" | "done" | "passed";
 
 export interface Clip {
   id: string;
@@ -239,9 +239,9 @@ export const STATUS_LIST: ReadonlyArray<{
   color: string;
 }> = [
   { value: "shortlisted", label: "Shortlisted", color: "#ffd93d" },
-  { value: "contacted", label: "Follow up", color: "#74c0fc" },
-  { value: "visited", label: "Done", color: "#8ce99a" },
-  { value: "ruled_out", label: "Passed", color: "#ffc9c9" },
+  { value: "follow_up", label: "Follow up", color: "#74c0fc" },
+  { value: "done", label: "Done", color: "#8ce99a" },
+  { value: "passed", label: "Passed", color: "#ffc9c9" },
 ];
 
 export const ACCENT_PALETTE = [

@@ -2,8 +2,17 @@ import { useEffect, useState } from "react";
 import { Database, Keyboard, Monitor, Moon, PackageOpen, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatBytes, formatHotkey } from "../lib/format";
-import { ACCENT_PALETTE, type Clip, type Settings } from "../lib/types";
+import { ACCENT_PALETTE, type Clip, type DomainTagRule, type Settings } from "../lib/types";
 import { Sheet } from "./ui";
+
+const HOUSING_PORTAL_PRESET: DomainTagRule[] = [
+  { domain: "99acres.com", tag: "housing" },
+  { domain: "magicbricks.com", tag: "housing" },
+  { domain: "housing.com", tag: "housing" },
+  { domain: "nobroker.in", tag: "housing" },
+  { domain: "squareyards.com", tag: "housing" },
+  { domain: "commonfloor.com", tag: "housing" },
+];
 
 export function SettingsSheet({
   open,
@@ -278,8 +287,7 @@ export function SettingsSheet({
             <span>
               <strong>Auto-tag captured links</strong>
               <span className="mut small block">
-                Adds kind tags (video, repo, pdf…), portal tags (housing, 99acres…)
-                and your rules below.
+                Adds kind tags (video, repo, pdf…) and your custom rules below.
               </span>
             </span>
           </label>
@@ -306,6 +314,31 @@ export function SettingsSheet({
                 onBlur={commitKeywordRules}
               />
             </label>
+          </div>
+          <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
+            <span className="mut small">Optional presets:</span>
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => {
+                const existing = new Set(
+                  settings.domainTagRules.map((r) => `${r.domain.toLowerCase()}=${r.tag.toLowerCase()}`),
+                );
+                const added = HOUSING_PORTAL_PRESET.filter(
+                  (r) => !existing.has(`${r.domain}=${r.tag}`),
+                );
+                if (added.length === 0) {
+                  onToast("Housing portal rules already added");
+                  return;
+                }
+                const next = [...settings.domainTagRules, ...added];
+                setDomainText(next.map((r) => `${r.domain} = ${r.tag}`).join("\n"));
+                void update({ domainTagRules: next });
+                onToast(`Added ${added.length} housing portal rule${added.length === 1 ? "" : "s"}`);
+              }}
+            >
+              + Housing portals
+            </button>
           </div>
           <label className="toggle-row" style={{ marginTop: 10 }}>
             <input

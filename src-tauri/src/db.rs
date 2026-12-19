@@ -223,6 +223,15 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
     ensure_column(&conn, "snippets", "is_seed", "INTEGER NOT NULL DEFAULT 0");
     ensure_column(&conn, "workspaces", "is_seed", "INTEGER NOT NULL DEFAULT 0");
 
+    // One-time idempotent migration for renamed legacy statuses.
+    let _ = conn.execute_batch(
+        r#"
+        UPDATE clips SET status = 'follow_up' WHERE status = 'contacted';
+        UPDATE clips SET status = 'done' WHERE status = 'visited';
+        UPDATE clips SET status = 'passed' WHERE status = 'ruled_out';
+        "#,
+    );
+
     // FTS5 is available in bundled SQLite; if not, search falls back to LIKE.
     ensure_fts(&conn);
     Ok(conn)

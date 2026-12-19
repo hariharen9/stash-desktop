@@ -1,32 +1,11 @@
 import {
-  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Clipboard,
-  Command,
-  Copy,
-  CornerDownLeft,
-  Layers,
-  Library,
-  Lock,
-  Monitor,
-  Pin,
-  Scissors,
-  Search,
-  Settings,
-  Sparkles,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Search, X } from "lucide-react";
 import {
   api,
   isTauri,
@@ -35,38 +14,25 @@ import {
   onPanelHidden,
   onPanelShown,
   onSnipSaved,
-  openUrl,
-  startWindowDrag,
 } from "../lib/api";
-import {
-  cleanTag,
-  clipTitle,
-  detectLanguage,
-  detectLinkInfo,
-  effectiveKind,
-  fallbackTitleFromUrl,
-  normalizeUrl,
-  parseTableRows,
-} from "../lib/detect";
-import { formatDateTime, formatHotkey, timeAgo } from "../lib/format";
-import { filterClips, splitHighlight } from "../lib/search";
+import { cleanTag, effectiveKind } from "../lib/detect";
+import { filterClips } from "../lib/search";
 import {
   orderTransformsForTarget,
   prefersPlainText,
-  smartPasteLabel,
-  targetAppLabel,
 } from "../lib/smartPaste";
-import { expandSnippet, snippetPreview } from "../lib/snippet";
+import { expandSnippet } from "../lib/snippet";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
-import type { Clip, Snippet, TargetApp, ViewFilter } from "../lib/types";
+import type { Clip, TargetApp, ViewFilter } from "../lib/types";
 import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
-import { highlightCodeToHtml } from "../lib/codeHighlight";
-import { ClipPreview } from "./ClipPreview";
 import { FilterIcon } from "./icons";
-import { LazyClipImage } from "./LazyClipImage";
+import { PanelHeader } from "./panel/PanelHeader";
+import { PanelPreview } from "./panel/PanelPreview";
+import { ClipRow, SnippetRow } from "./panel/PanelRows";
+import { PanelStackBar } from "./panel/PanelStackBar";
 import { VaultPanel } from "./VaultPanel";
-import { EmptyState, KindBadge, Kbd, TagPill, Toast } from "./ui";
+import { EmptyState, Kbd, Toast } from "./ui";
 
 type PanelFilter = ViewFilter | "snippets";
 
@@ -84,217 +50,6 @@ const PANEL_FILTERS: Array<{ id: PanelFilter; label: string }> = [
   { id: "snoozed", label: "Snoozed" },
   { id: "snippets", label: "Snippets" },
 ];
-
-function Highlighted({ text, query }: { text: string; query: string }) {
-  const parts = splitHighlight(text, query);
-  return (
-    <>
-      {parts.map((p, i) =>
-        p.match ? (
-          <mark key={i} className="hl">
-            {p.text}
-          </mark>
-        ) : (
-          <span key={i}>{p.text}</span>
-        ),
-      )}
-    </>
-  );
-}
-
-function ClipRowPreview({
-  clip,
-  query,
-}: {
-  clip: Clip;
-  query: string;
-}) {
-  const kind = effectiveKind(clip);
-  if (clip.sensitive) {
-    return <div className="row-preview muted">•••••••••• sensitive content</div>;
-  }
-  if (kind === "image") {
-    return (
-      <div className="row-image">
-        <LazyClipImage clipId={clip.id} thumbData={clip.thumbData} />
-      </div>
-    );
-  }
-  if (kind === "color") {
-    return (
-      <div className="row-color">
-        <span
-          className="swatch-dot"
-          style={{ background: clip.text.trim() }}
-        />
-        <span className="mono">{clip.text.trim()}</span>
-      </div>
-    );
-  }
-  if (kind === "link") {
-    const url = normalizeUrl(clip.text.trim());
-    const info = detectLinkInfo(url);
-    return (
-      <div className="row-preview">
-        <span className="row-link-kind" style={{ background: info.color }}>
-          {info.label}
-        </span>
-        <span className="mono muted">
-          <Highlighted text={info.host} query={query} />
-        </span>
-        <span className="row-link-title">
-          <Highlighted
-            text={clip.title || fallbackTitleFromUrl(url)}
-            query={query}
-          />
-        </span>
-      </div>
-    );
-  }
-  if (kind === "code") {
-    const firstLine = (clip.text.split("\n").find((l) => l.trim()) ?? "").slice(0, 110);
-    const lang = detectLanguage(clip.text);
-    return (
-      <div className="row-preview">
-        {lang && <span className="lang-pill">{lang}</span>}
-        <span
-          className="mono row-code-line"
-          dangerouslySetInnerHTML={{
-            __html: highlightCodeToHtml(firstLine, lang, query),
-          }}
-        />
-      </div>
-    );
-  }
-  if (kind === "table") {
-    const rows = parseTableRows(clip.text);
-    const cols = rows[0]?.length ?? 0;
-    return (
-      <div className="row-preview">
-        <span className="lang-pill" style={{ background: "#ffa94d" }}>
-          table
-        </span>
-        <span className="mono muted">
-          {Math.max(0, rows.length - 1)} rows × {cols} cols
-        </span>
-        <span className="row-link-title">
-          <Highlighted text={rows[0]?.join(" | ") ?? ""} query={query} />
-        </span>
-      </div>
-    );
-  }
-  if (kind === "files") {
-    const files = clip.files ?? [];
-    const first = files[0]?.split(/[\\/]/).pop() ?? "files";
-    return (
-      <div className="row-preview">
-        <span className="lang-pill" style={{ background: "#c0eb75" }}>
-          files
-        </span>
-        <span className="row-link-title">
-          <Highlighted text={first} query={query} />
-        </span>
-        {files.length > 1 && <span className="muted">+{files.length - 1} more</span>}
-      </div>
-    );
-  }
-  const lines = clip.text.split("\n").filter((l) => l.trim());
-  const preview = lines.slice(0, 2).join(" · ").slice(0, 140);
-  return (
-    <div className="row-preview">
-      <Highlighted text={preview || "Empty text"} query={query} />
-    </div>
-  );
-}
-
-const ClipRow = memo(function ClipRow({
-  clip,
-  active,
-  query,
-  index,
-  onSelect,
-  onPaste,
-}: {
-  clip: Clip;
-  active: boolean;
-  query: string;
-  index: number;
-  onSelect: (index: number) => void;
-  onPaste: (index: number) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`panel-row${active ? " active" : ""}${clip.pinned ? " pinned" : ""}`}
-      onClick={() => onSelect(index)}
-      onDoubleClick={() => onPaste(index)}
-    >
-      <div className="panel-row-top">
-        <KindBadge clip={clip} />
-        <span className="panel-row-title">
-          <Highlighted text={clipTitle(clip)} query={query} />
-        </span>
-        <span className="panel-row-time">{timeAgo(clip.lastUsedAt)}</span>
-      </div>
-      <ClipRowPreview clip={clip} query={query} />
-      <div className="panel-row-meta">
-        {clip.sourceApp && (
-          <span className="meta-chip" title={clip.sourceWindow ?? undefined}>
-            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
-          </span>
-        )}
-        {clip.tags.slice(0, 3).map((t) => (
-          <span key={t} className="meta-tag">
-            #{t}
-          </span>
-        ))}
-        {clip.tags.length > 3 && <span className="muted">+{clip.tags.length - 3}</span>}
-        <span className="sp" />
-        {clip.pinned && <Pin size={12} className="meta-ic" />}
-        {clip.saved && <Star size={12} className="meta-ic" />}
-        {clip.useCount > 1 && <span className="muted mono">×{clip.useCount}</span>}
-      </div>
-    </button>
-  );
-});
-
-const SnippetRow = memo(function SnippetRow({
-  snippet,
-  active,
-  query,
-  index,
-  onSelect,
-  onPaste,
-}: {
-  snippet: Snippet;
-  active: boolean;
-  query: string;
-  index: number;
-  onSelect: (index: number) => void;
-  onPaste: (index: number) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`panel-row${active ? " active" : ""}`}
-      onClick={() => onSelect(index)}
-      onDoubleClick={() => onPaste(index)}
-    >
-      <div className="panel-row-top">
-        <span className="kind-badge" style={{ background: "#ffd93d" }}>
-          <Sparkles size={11} color="#7a4a00" /> snippet
-        </span>
-        <span className="panel-row-title">
-          <Highlighted text={snippet.title} query={query} />
-        </span>
-        <span className="panel-row-time">{timeAgo(snippet.updatedAt)}</span>
-      </div>
-      <div className="row-preview">
-        <Highlighted text={snippetPreview(snippet.body)} query={query} />
-      </div>
-    </button>
-  );
-});
 
 export function QuickPanel({
   embedded = false,
@@ -426,7 +181,6 @@ export function QuickPanel({
     el?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, filter, query]);
 
-  // Transform selection
   const transformsForClip = useMemo(() => {
     if (!selectedClip || selectedClip.kind === "image") return [];
     return suggestedTransforms(selectedClip.text, effectiveKind(selectedClip));
@@ -438,10 +192,9 @@ export function QuickPanel({
   );
 
   const transformOptions = useMemo(() => {
-    const suggested = orderedSuggestedTransforms;
-    const suggestedIds = new Set(suggested.map((t) => t.id));
+    const suggestedIds = new Set(orderedSuggestedTransforms.map((t) => t.id));
     return [
-      ...suggested,
+      ...orderedSuggestedTransforms,
       ...TRANSFORMS.filter((t) => !suggestedIds.has(t.id)),
     ];
   }, [orderedSuggestedTransforms]);
@@ -546,7 +299,9 @@ export function QuickPanel({
       void api
         .pasteText(expanded, auto)
         .then(() => {
-          showToast(isTauri() ? (auto ? "Pasted snippet" : "Copied snippet") : "Copied snippet");
+          showToast(
+            isTauri() ? (auto ? "Pasted snippet" : "Copied snippet") : "Copied snippet",
+          );
           if (isTauri() && auto) setQuery("");
         })
         .catch((err) => showToast(err instanceof Error ? err.message : "Couldn't paste"));
@@ -587,7 +342,9 @@ export function QuickPanel({
 
   const addToStack = useCallback(() => {
     if (!selectedClip) return;
-    setStackIds((prev) => (prev.includes(selectedClip.id) ? prev : [...prev, selectedClip.id]));
+    setStackIds((prev) =>
+      prev.includes(selectedClip.id) ? prev : [...prev, selectedClip.id],
+    );
     showToast("Queued in paste stack");
   }, [selectedClip, showToast]);
 
@@ -611,7 +368,9 @@ export function QuickPanel({
     }
     try {
       await api.pasteText(text, settings.autoPaste);
-      showToast(`Pasted ${stackClips.length} queued clip${stackClips.length === 1 ? "" : "s"}`);
+      showToast(
+        `Pasted ${stackClips.length} queued clip${stackClips.length === 1 ? "" : "s"}`,
+      );
       setStackIds([]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Paste failed");
@@ -627,7 +386,11 @@ export function QuickPanel({
       return;
     }
     setTagInput("");
-    await updateClip(selectedClip.id, { tags: [...selectedClip.tags, tag] }, `Tagged #${tag}`);
+    await updateClip(
+      selectedClip.id,
+      { tags: [...selectedClip.tags, tag] },
+      `Tagged #${tag}`,
+    );
   }, [selectedClip, tagInput, updateClip]);
 
   const removeTag = useCallback(
@@ -669,6 +432,22 @@ export function QuickPanel({
     showToast("Copied transformed text");
   }, [transformedResult, showToast]);
 
+  const moveClipToVault = useCallback(
+    (clip: Clip) => {
+      void api
+        .vaultMoveClip(clip.id)
+        .then(() => showToast("Moved to Vault"))
+        .catch((err) =>
+          showToast(
+            err instanceof Error
+              ? err.message
+              : "Unlock or set up the Vault first",
+          ),
+        );
+    },
+    [showToast],
+  );
+
   const closePanel = useCallback(() => {
     setActive(false);
     if (embedded) {
@@ -679,7 +458,6 @@ export function QuickPanel({
     else onClose?.();
   }, [embedded, onClose]);
 
-  // Keyboard handling
   useEffect(() => {
     const handler = (ev: KeyboardEvent) => {
       if (vaultMode) return;
@@ -790,82 +568,21 @@ export function QuickPanel({
     vaultMode,
   ]);
 
-  const handleSearchKeyDown = (ev: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (ev.key === "Enter" && ev.metaKey) {
-      // handled globally too
-    }
-  };
-
-  const panelHeader = (
-    <div
-      className="panel-drag"
-      data-tauri-drag-region
-      onMouseDown={(e) => {
-        if ((e.target as HTMLElement).closest("button, input")) return;
-        void startWindowDrag();
-      }}
-    >
-      <div className="row gap-8">
-        <span className="logo small">Stash</span>
-        <span className="panel-sub">Quick Panel</span>
-        {targetApp?.app && (
-          <span className="target-chip" title={targetAppLabel(targetApp) ?? undefined}>
-            <ArrowRight size={11} /> {targetApp.app}
-          </span>
-        )}
-      </div>
-      <div className="row gap-6">
-        <span className="hotkey-hint">
-          <Kbd>{formatHotkey(settings.hotkey)}</Kbd>
-        </span>
-        <button
-          type="button"
-          className={`icon-btn${vaultMode ? " on" : ""}`}
-          title="Encrypted Vault"
-          onClick={() => setVaultMode((v) => !v)}
-        >
-          <Lock size={15} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
-          onClick={() =>
-            void api.startSnip().catch((err) => {
-              showToast(err instanceof Error ? err.message : "Couldn't start snip");
-            })
-          }
-        >
-          <Scissors size={15} />
-        </button>
-        {!embedded && (
-          <button
-            type="button"
-            className="icon-btn"
-            title="Open Stash"
-            onClick={() => {
-              void api.showMain();
-              if (isTauri()) void api.hidePanel();
-            }}
-          >
-            <Library size={16} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="icon-btn"
-          title="Close"
-          onClick={closePanel}
-        >
-          <X size={17} />
-        </button>
-      </div>
-    </div>
-  );
-
   return (
     <div className={`panel-shell${embedded ? " embedded" : ""}`}>
-      {panelHeader}
+      <PanelHeader
+        hotkey={settings.hotkey}
+        targetApp={targetApp}
+        vaultMode={vaultMode}
+        embedded={embedded}
+        onToggleVault={() => setVaultMode((v) => !v)}
+        onStartSnip={() =>
+          void api.startSnip().catch((err) => {
+            showToast(err instanceof Error ? err.message : "Couldn't start snip");
+          })
+        }
+        onClose={closePanel}
+      />
 
       {vaultMode ? (
         <VaultPanel
@@ -876,412 +593,154 @@ export function QuickPanel({
         />
       ) : (
         <>
-      <div className="panel-search-wrap">
-        <Search size={18} className="search-ic" />
-        <input
-          ref={searchRef}
-          className="panel-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleSearchKeyDown}
-          placeholder="Search everything you've copied…"
-          spellCheck={false}
-          autoComplete="off"
-        />
-        {query && (
-          <button
-            type="button"
-            className="icon-btn tiny"
-            onClick={() => {
-              setQuery("");
-              focusSearch();
-            }}
-            aria-label="Clear search"
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
+          <div className="panel-search-wrap">
+            <Search size={18} className="search-ic" />
+            <input
+              ref={searchRef}
+              className="panel-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search everything you've copied…"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            {query && (
+              <button
+                type="button"
+                className="icon-btn tiny"
+                onClick={() => {
+                  setQuery("");
+                  focusSearch();
+                }}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
 
-      <div className="panel-chips">
-        {PANEL_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className={`chip${filter === f.id ? " on" : ""}`}
-            onClick={() => setFilter(f.id)}
-          >
-            <FilterIcon id={f.id} size={13} />
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="panel-body">
-        <div className="panel-list" ref={listRef}>
-          {loading ? (
-            <div className="panel-loading">
-              <div className="skel" />
-              <div className="skel" />
-              <div className="skel" />
-            </div>
-          ) : resultsCount === 0 ? (
-            isSnippetsMode ? (
-              <EmptyState
-                title="No snippets yet"
-                body="Create reusable snippets with placeholders in Stash."
-              />
-            ) : (
-              <EmptyState
-                title={query ? "Nothing matches" : "Nothing here yet"}
-                body={
-                  query
-                    ? "Try a different word, or clear the filters."
-                    : "Copy something — Stash captures it automatically."
-                }
-              />
-            )
-          ) : isSnippetsMode ? (
-            filteredSnippets.map((s, i) => (
-              <SnippetRow
-                key={s.id}
-                snippet={s}
-                active={i === selectedIndex}
-                query={query}
-                index={i}
-                onSelect={handleSelectRow}
-                onPaste={handlePasteSnippetAt}
-              />
-            ))
-          ) : (
-            filteredClips.map((clip, i) => (
-              <ClipRow
-                key={clip.id}
-                clip={clip}
-                active={i === selectedIndex}
-                query={query}
-                index={i}
-                onSelect={handleSelectRow}
-                onPaste={handlePasteClipAt}
-              />
-            ))
-          )}
-        </div>
-
-        <div className="panel-preview">
-          {selectedSnippet ? (
-            <div className="preview-inner">
-              <div className="row gap-8">
-                <span className="kind-badge" style={{ background: "#ffd93d" }}>
-                  <Sparkles size={11} color="#7a4a00" /> snippet
-                </span>
-                <span className="mut small">updated {timeAgo(selectedSnippet.updatedAt)}</span>
-              </div>
-              <h2 className="preview-title">{selectedSnippet.title}</h2>
-              <div className="snippet-expanded">
-                <div className="set-sec-ttl">Expanded preview</div>
-                <pre>{expandSnippet(selectedSnippet.body, { clipboard: mockGetClipboard() })}</pre>
-              </div>
-              <div className="preview-actions">
-                <button
-                  type="button"
-                  className="btn pri"
-                  onClick={() => void handlePasteSelected()}
-                >
-                  <CornerDownLeft size={15} /> Paste snippet
-                </button>
-                <button type="button" className="btn" onClick={() => void handleCopySelected()}>
-                  <Copy size={15} /> Copy
-                </button>
-              </div>
-              <p className="mut small">
-                Placeholders like <code>{"{{date}}"}</code>, <code>{"{{time}}"}</code>,{" "}
-                <code>{"{{uuid}}"}</code> expand at paste time.
-              </p>
-            </div>
-          ) : selectedClip ? (
-            <div className="preview-inner">
-              <div className="row gap-8 wrap">
-                <KindBadge clip={selectedClip} />
-                <span className="mut small">
-                  {formatDateTime(selectedClip.lastUsedAt)} · used {selectedClip.useCount}×
-                </span>
-                <span className="sp" />
-                <button
-                  type="button"
-                  className={`icon-btn${selectedClip.pinned ? " on" : ""}`}
-                  title={selectedClip.pinned ? "Unpin" : "Pin"}
-                  onClick={() =>
-                    void updateClip(
-                      selectedClip.id,
-                      { pinned: !selectedClip.pinned },
-                      selectedClip.pinned ? "Unpinned" : "Pinned",
-                    )
-                  }
-                >
-                  <Pin size={15} />
-                </button>
-                <button
-                  type="button"
-                  className={`icon-btn${selectedClip.saved ? " on" : ""}`}
-                  title={selectedClip.saved ? "Remove from Saved" : "Save to library"}
-                  onClick={() =>
-                    void updateClip(
-                      selectedClip.id,
-                      { saved: !selectedClip.saved },
-                      selectedClip.saved ? "Removed from Saved" : "Saved to library",
-                    )
-                  }
-                >
-                  <Star size={15} />
-                </button>
-              </div>
-
-              {targetApp?.app && (
-                <div className="smart-paste-banner">
-                  {smartPasteLabel(targetApp) ?? `Pasting into ${targetApp.app}`}
-                  {prefersPlainText(targetApp.app) && (
-                    <span className="smart-badge">plain-first</span>
-                  )}
-                </div>
-              )}
-
-              {selectedClip.title && selectedClip.kind !== "link" && (
-                <h2 className="preview-title">{selectedClip.title}</h2>
-              )}
-
-              <div className="preview-content">
-                <ClipPreview
-                  clip={selectedClip}
-                  query={query}
-                  onToggleCheckbox={toggleCheckbox}
-                />
-              </div>
-
-              {selectedClip.note && (
-                <div className="preview-note">
-                  <div className="set-sec-ttl">Annotation</div>
-                  <p>{selectedClip.note}</p>
-                </div>
-              )}
-
-              <div className="preview-tags">
-                {selectedClip.tags.map((t) => (
-                  <TagPill key={t} tag={t} onRemove={() => void removeTag(t)} />
-                ))}
-                <input
-                  className="tag-input"
-                  placeholder="+ tag"
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void addTag();
-                    }
-                  }}
-                />
-              </div>
-
-              <div className="preview-meta">
-                {selectedClip.sourceApp && (
-                  <span>
-                    from <strong>{selectedClip.sourceApp}</strong>
-                  </span>
-                )}
-                {selectedClip.sourceWindow && (
-                  <span className="mut"> · {selectedClip.sourceWindow}</span>
-                )}
-                {selectedClip.imageWidth && selectedClip.imageHeight && (
-                  <span className="mut">
-                    {" "}
-                    · {selectedClip.imageWidth}×{selectedClip.imageHeight}
-                  </span>
-                )}
-              </div>
-
-              {selectedClip.kind !== "image" && selectedClip.kind !== "files" && (
-                <div className="transform-box">
-                  <div className="row gap-6 wrap">
-                    <Sparkles size={14} />
-                    <span className="set-sec-ttl">Paste as</span>
-                    <select
-                      className="mini-select"
-                      value={transformId}
-                      onChange={(e) => setTransformId(e.target.value)}
-                    >
-                      {transformOptions.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.group} · {t.label}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="sp" />
-                    <button
-                      type="button"
-                      className="btn tiny"
-                      onClick={() => void copyTransformed()}
-                    >
-                      <Copy size={12} /> Copy
-                    </button>
-                    <button
-                      type="button"
-                      className="btn tiny pri"
-                      onClick={() => void pasteTransformed()}
-                    >
-                      <CornerDownLeft size={12} /> Paste
-                    </button>
-                  </div>
-                  {transformedResult !== null && (
-                    <pre className="transform-preview">
-                      {transformedResult.startsWith("Error: ")
-                        ? transformedResult
-                        : transformedResult.slice(0, 600)}
-                    </pre>
-                  )}
-                </div>
-              )}
-
-              <div className="preview-actions">
-                <button
-                  type="button"
-                  className="btn pri"
-                  onClick={() => void handlePasteSelected()}
-                >
-                  <CornerDownLeft size={15} /> Paste
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void handlePasteSelected({ plain: true })}
-                  title="Paste as plain text"
-                >
-                  Paste plain
-                </button>
-                <button type="button" className="btn" onClick={() => void handleCopySelected()}>
-                  <Copy size={15} /> Copy
-                </button>
-                {effectiveKind(selectedClip) === "link" && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => void openUrl(selectedClip.text.trim())}
-                  >
-                    <ArrowUpRight size={15} /> Open
-                  </button>
-                )}
-                <span className="sp" />
-                <button
-                  type="button"
-                  className="btn"
-                  title="Add to paste stack"
-                  onClick={addToStack}
-                >
-                  <Layers size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  title="Move to Vault (encrypted)"
-                  onClick={() => {
-                    const target = selectedClip;
-                    void api
-                      .vaultMoveClip(target.id)
-                      .then(() => showToast("Moved to Vault"))
-                      .catch((err) =>
-                        showToast(
-                          err instanceof Error
-                            ? err.message
-                            : "Unlock or set up the Vault first",
-                        ),
-                      );
-                  }}
-                >
-                  <Lock size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="btn danger"
-                  title="Move to trash"
-                  onClick={() => void handleTrashSelected()}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="preview-empty">
-              <div className="empty-mark">
-                <Command size={28} color="#f08c00" />
-              </div>
-              <p className="mut">Select a clip to preview, transform, and paste.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {stackClips.length > 0 && (
-        <div className="stack-bar">
-          <div className="row gap-6 wrap">
-            <Layers size={14} />
-            <strong className="small">Paste stack ({stackClips.length})</strong>
-            {stackClips.map((c) => (
-              <span key={c.id} className="stack-chip">
-                {clipTitle(c).slice(0, 24)}
-                <button
-                  type="button"
-                  onClick={() => setStackIds((prev) => prev.filter((id) => id !== c.id))}
-                  aria-label="Remove from stack"
-                >
-                  <X size={11} />
-                </button>
-              </span>
+          <div className="panel-chips">
+            {PANEL_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`chip${filter === f.id ? " on" : ""}`}
+                onClick={() => setFilter(f.id)}
+              >
+                <FilterIcon id={f.id} size={13} />
+                {f.label}
+              </button>
             ))}
           </div>
-          <div className="row gap-6">
-            <button
-              type="button"
-              className="btn tiny"
-              onClick={() => setStackIds([])}
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              className="btn tiny pri"
-              onClick={() => void pasteStackAll()}
-            >
-              <Clipboard size={12} /> Paste all
-            </button>
-          </div>
-        </div>
-      )}
 
-      <div className="panel-footer">
-        <span>
-          <Kbd>↑↓</Kbd> navigate
-        </span>
-        <span>
-          <Kbd>↵</Kbd> paste
-        </span>
-        <span>
-          <Kbd>⇧↵</Kbd> plain
-        </span>
-        <span>
-          <Kbd>Tab</Kbd> queue
-        </span>
-        <span>
-          <Kbd>⌘S</Kbd> save
-        </span>
-        <span>
-          <Kbd>⌘P</Kbd> pin
-        </span>
-        <span>
-          <Kbd>Esc</Kbd> close
-        </span>
-        <span className="sp" />
-        <span className="mut">Stash Desktop</span>
-      </div>
+          <div className="panel-body">
+            <div className="panel-list" ref={listRef}>
+              {loading ? (
+                <div className="panel-loading">
+                  <div className="skel" />
+                  <div className="skel" />
+                  <div className="skel" />
+                </div>
+              ) : resultsCount === 0 ? (
+                isSnippetsMode ? (
+                  <EmptyState
+                    title="No snippets yet"
+                    body="Create reusable snippets with placeholders in Stash."
+                  />
+                ) : (
+                  <EmptyState
+                    title={query ? "Nothing matches" : "Nothing here yet"}
+                    body={
+                      query
+                        ? "Try a different word, or clear the filters."
+                        : "Copy something — Stash captures it automatically."
+                    }
+                  />
+                )
+              ) : isSnippetsMode ? (
+                filteredSnippets.map((s, i) => (
+                  <SnippetRow
+                    key={s.id}
+                    snippet={s}
+                    active={i === selectedIndex}
+                    query={query}
+                    index={i}
+                    onSelect={handleSelectRow}
+                    onPaste={handlePasteSnippetAt}
+                  />
+                ))
+              ) : (
+                filteredClips.map((clip, i) => (
+                  <ClipRow
+                    key={clip.id}
+                    clip={clip}
+                    active={i === selectedIndex}
+                    query={query}
+                    index={i}
+                    onSelect={handleSelectRow}
+                    onPaste={handlePasteClipAt}
+                  />
+                ))
+              )}
+            </div>
+
+            <PanelPreview
+              selectedSnippet={selectedSnippet}
+              selectedClip={selectedClip}
+              query={query}
+              targetApp={targetApp}
+              tagInput={tagInput}
+              transformId={transformId}
+              transformOptions={transformOptions}
+              transformedResult={transformedResult}
+              onTagInputChange={setTagInput}
+              onAddTag={() => void addTag()}
+              onRemoveTag={(t) => void removeTag(t)}
+              onTransformChange={setTransformId}
+              onCopyTransformed={() => void copyTransformed()}
+              onPasteTransformed={() => void pasteTransformed()}
+              onToggleCheckbox={toggleCheckbox}
+              onUpdateClip={(id, patch, msg) => void updateClip(id, patch, msg)}
+              onPasteSelected={(opts) => void handlePasteSelected(opts)}
+              onCopySelected={() => void handleCopySelected()}
+              onAddToStack={addToStack}
+              onMoveToVault={moveClipToVault}
+              onTrashSelected={() => void handleTrashSelected()}
+            />
+          </div>
+
+          <PanelStackBar
+            stackClips={stackClips}
+            onRemove={(id) => setStackIds((prev) => prev.filter((x) => x !== id))}
+            onClear={() => setStackIds([])}
+            onPasteAll={() => void pasteStackAll()}
+          />
+
+          <div className="panel-footer">
+            <span>
+              <Kbd>↑↓</Kbd> navigate
+            </span>
+            <span>
+              <Kbd>↵</Kbd> paste
+            </span>
+            <span>
+              <Kbd>⇧↵</Kbd> plain
+            </span>
+            <span>
+              <Kbd>Tab</Kbd> queue
+            </span>
+            <span>
+              <Kbd>⌘S</Kbd> save
+            </span>
+            <span>
+              <Kbd>⌘P</Kbd> pin
+            </span>
+            <span>
+              <Kbd>Esc</Kbd> close
+            </span>
+            <span className="sp" />
+            <span className="mut">Stash Desktop</span>
+          </div>
         </>
       )}
 
