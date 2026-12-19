@@ -202,14 +202,6 @@ pub struct TargetApp {
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct SnipInfo {
-    pub data_url: String,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
 pub struct VaultStatus {
     pub exists: bool,
     pub unlocked: bool,

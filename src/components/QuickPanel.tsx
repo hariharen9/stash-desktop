@@ -13,7 +13,6 @@ import {
   onClipboardSkipped,
   onPanelHidden,
   onPanelShown,
-  onSnipSaved,
 } from "../lib/api";
 import { cleanTag, effectiveKind } from "../lib/detect";
 import {
@@ -171,10 +170,8 @@ export function QuickPanel({
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
-    const offSnip = onSnipSaved(() => showToast("Snip saved to clipboard & library"));
     return () => {
       off();
-      offSnip();
     };
   }, [showToast]);
 
@@ -578,11 +575,6 @@ export function QuickPanel({
         vaultMode={vaultMode}
         embedded={embedded}
         onToggleVault={() => setVaultMode((v) => !v)}
-        onStartSnip={() =>
-          void api.startSnip().catch((err) => {
-            showToast(err instanceof Error ? err.message : "Couldn't start snip");
-          })
-        }
         onClose={closePanel}
       />
 

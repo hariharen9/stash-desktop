@@ -1,7 +1,6 @@
 pub mod clips;
 pub mod meta;
 pub mod settings;
-pub mod snip;
 pub mod vault;
 
 use crate::db;

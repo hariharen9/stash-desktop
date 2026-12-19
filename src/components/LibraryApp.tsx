@@ -21,7 +21,6 @@ import {
   onClipboardSkipped,
   onOpenVault,
   onPanelShown,
-  onSnipSaved,
 } from "../lib/api";
 import {
   cleanTag,
@@ -107,6 +106,10 @@ export function LibraryApp() {
   const [panelPreview, setPanelPreview] = useState(false);
   const [workspaceModal, setWorkspaceModal] = useState<{
     id: string | null;
+    name: string;
+  } | null>(null);
+  const [tagModal, setTagModal] = useState<{
+    oldTag: string;
     name: string;
   } | null>(null);
   const [importExport, setImportExport] = useState<{
@@ -328,16 +331,12 @@ export function LibraryApp() {
 
   useEffect(() => {
     const off = onClipboardSkipped((reason) => showToast(reason));
-    const offSnip = onSnipSaved(() =>
-      showToast("Snip saved to clipboard & library"),
-    );
     const offVault = onOpenVault(() => {
       setSpecialView("vault");
       setDetailId(null);
     });
     return () => {
       off();
-      offSnip();
       offVault();
     };
   }, [showToast]);
@@ -447,12 +446,6 @@ export function LibraryApp() {
     void api.showPanel();
   };
 
-  const startSnip = () => {
-    void api.startSnip().catch((err) => {
-      showToast(err instanceof Error ? err.message : "Couldn't start snip");
-    });
-  };
-
   const selectFilter = (f: ViewFilter) => {
     setSpecialView(null);
     setFilter(f);
@@ -548,6 +541,44 @@ export function LibraryApp() {
     }
   };
 
+  const saveTagModal = async () => {
+    if (!tagModal) return;
+    const next = cleanTag(tagModal.name);
+    if (!next) {
+      showToast("Tag name is required");
+      return;
+    }
+    try {
+      const count = await api.renameTag(tagModal.oldTag, next);
+      if (tag === tagModal.oldTag) setTag(next);
+      showToast(
+        count > 0
+          ? `Renamed #${tagModal.oldTag} → #${next} (${count} clip${count === 1 ? "" : "s"})`
+          : `Renamed #${tagModal.oldTag} → #${next}`,
+      );
+      setTagModal(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't rename tag");
+    }
+  };
+
+  const deleteTagGlobal = (t: string) => {
+    setConfirmState({
+      title: `Delete tag #${t}?`,
+      message: "This removes the tag from every clip. The clips themselves are kept.",
+      confirmLabel: "Delete tag",
+      onConfirm: () => {
+        void api
+          .deleteTag(t)
+          .then((count) => {
+            if (tag === t) setTag(null);
+            showToast(`Removed #${t} from ${count} clip${count === 1 ? "" : "s"}`);
+          })
+          .catch(() => showToast("Couldn't delete tag"));
+      },
+    });
+  };
+
   const deleteWorkspace = (ws: Workspace) => {
     setConfirmState({
       title: `Delete workspace “${ws.name}”?`,
@@ -611,7 +642,6 @@ export function LibraryApp() {
   return (
     <div className="lib-shell">
       <LibrarySidebar
-        hotkey={settings.hotkey}
         specialView={specialView}
         filter={filter}
         tag={tag}
@@ -624,10 +654,11 @@ export function LibraryApp() {
         workspaces={workspaces}
         workspaceCounts={workspaceCounts}
         vaultStatus={vault.status}
-        onOpenQuickPanel={openQuickPanel}
         onSelectFilter={selectFilter}
         onSelectSpecialView={selectSpecialView}
         onSelectTag={selectTag}
+        onRenameTag={(t) => setTagModal({ oldTag: t, name: t })}
+        onDeleteTag={deleteTagGlobal}
         onSelectSource={selectSource}
         onSelectWorkspace={selectWorkspace}
         onNewWorkspace={() => setWorkspaceModal({ id: null, name: "" })}
@@ -640,6 +671,7 @@ export function LibraryApp() {
 
       <div className="lib-main">
         <LibraryHeader
+          hotkey={settings.hotkey}
           specialView={specialView}
           query={query}
           sort={sort}
@@ -648,7 +680,6 @@ export function LibraryApp() {
           onSortChange={setSort}
           onLayoutChange={setLayout}
           onOpenQuickPanel={openQuickPanel}
-          onStartSnip={startSnip}
           onCycleTheme={cycleTheme}
           onOpenImportExport={() => setImportExport({ open: true, tab: "import" })}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -870,6 +901,42 @@ export function LibraryApp() {
           }}
           onToast={showToast}
         />
+      )}
+
+      {tagModal && (
+        <Sheet
+          open
+          onClose={() => setTagModal(null)}
+          title={`Rename #${tagModal.oldTag}`}
+        >
+          <form
+            className="form-grid"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveTagModal();
+            }}
+          >
+            <label className="field-label">
+              New tag name
+              <input
+                className="fld"
+                autoFocus
+                value={tagModal.name}
+                onChange={(e) => setTagModal({ ...tagModal, name: e.target.value })}
+                placeholder="e.g. reading, dev, design"
+              />
+            </label>
+            <div className="row gap-8">
+              <span className="sp" />
+              <button type="button" className="btn" onClick={() => setTagModal(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn pri">
+                Rename tag
+              </button>
+            </div>
+          </form>
+        </Sheet>
       )}
 
       {workspaceModal && (

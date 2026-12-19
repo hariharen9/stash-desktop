@@ -2,16 +2,93 @@ import { useEffect, useState } from "react";
 import { Database, Keyboard, Monitor, Moon, PackageOpen, Sun, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatBytes, formatHotkey } from "../lib/format";
-import { ACCENT_PALETTE, type Clip, type DomainTagRule, type Settings } from "../lib/types";
+import {
+  ACCENT_PALETTE,
+  type Clip,
+  type DomainTagRule,
+  type KeywordTagRule,
+  type Settings,
+} from "../lib/types";
 import { Sheet } from "./ui";
 
-const HOUSING_PORTAL_PRESET: DomainTagRule[] = [
-  { domain: "99acres.com", tag: "housing" },
-  { domain: "magicbricks.com", tag: "housing" },
-  { domain: "housing.com", tag: "housing" },
-  { domain: "nobroker.in", tag: "housing" },
-  { domain: "squareyards.com", tag: "housing" },
-  { domain: "commonfloor.com", tag: "housing" },
+interface AutoTagPreset {
+  id: string;
+  label: string;
+  domains: DomainTagRule[];
+  keywords?: KeywordTagRule[];
+}
+
+const AUTO_TAG_PRESETS: AutoTagPreset[] = [
+  {
+    id: "dev-docs",
+    label: "Dev & Docs",
+    domains: [
+      { domain: "developer.mozilla.org", tag: "docs" },
+      { domain: "docs.rs", tag: "docs" },
+      { domain: "react.dev", tag: "docs" },
+      { domain: "typescriptlang.org", tag: "docs" },
+      { domain: "notion.so", tag: "docs" },
+      { domain: "linear.app", tag: "dev" },
+    ],
+  },
+  {
+    id: "research",
+    label: "Research",
+    domains: [
+      { domain: "arxiv.org", tag: "research" },
+      { domain: "scholar.google.com", tag: "research" },
+      { domain: "medium.com", tag: "reading" },
+      { domain: "substack.com", tag: "reading" },
+      { domain: "pubmed.ncbi.nlm.nih.gov", tag: "research" },
+    ],
+  },
+  {
+    id: "design",
+    label: "Design",
+    domains: [
+      { domain: "dribbble.com", tag: "design" },
+      { domain: "behance.net", tag: "design" },
+      { domain: "coolors.co", tag: "design" },
+      { domain: "fonts.google.com", tag: "design" },
+      { domain: "mobbin.com", tag: "design" },
+    ],
+  },
+  {
+    id: "shopping",
+    label: "Shopping",
+    domains: [
+      { domain: "amazon.com", tag: "shopping" },
+      { domain: "amazon.in", tag: "shopping" },
+      { domain: "flipkart.com", tag: "shopping" },
+      { domain: "ebay.com", tag: "shopping" },
+      { domain: "etsy.com", tag: "shopping" },
+    ],
+  },
+  {
+    id: "finance",
+    label: "Finance",
+    domains: [
+      { domain: "stripe.com", tag: "finance" },
+      { domain: "razorpay.com", tag: "finance" },
+      { domain: "paypal.com", tag: "finance" },
+    ],
+    keywords: [
+      { keyword: "invoice", tag: "finance" },
+      { keyword: "receipt", tag: "finance" },
+    ],
+  },
+  {
+    id: "housing",
+    label: "Housing portals",
+    domains: [
+      { domain: "99acres.com", tag: "housing" },
+      { domain: "magicbricks.com", tag: "housing" },
+      { domain: "housing.com", tag: "housing" },
+      { domain: "nobroker.in", tag: "housing" },
+      { domain: "squareyards.com", tag: "housing" },
+      { domain: "commonfloor.com", tag: "housing" },
+    ],
+  },
 ];
 
 export function SettingsSheet({
@@ -322,28 +399,49 @@ export function SettingsSheet({
           </div>
           <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
             <span className="mut small">Optional presets:</span>
-            <button
-              type="button"
-              className="btn tiny"
-              onClick={() => {
-                const existing = new Set(
-                  settings.domainTagRules.map((r) => `${r.domain.toLowerCase()}=${r.tag.toLowerCase()}`),
-                );
-                const added = HOUSING_PORTAL_PRESET.filter(
-                  (r) => !existing.has(`${r.domain}=${r.tag}`),
-                );
-                if (added.length === 0) {
-                  onToast("Housing portal rules already added");
-                  return;
-                }
-                const next = [...settings.domainTagRules, ...added];
-                setDomainText(next.map((r) => `${r.domain} = ${r.tag}`).join("\n"));
-                void update({ domainTagRules: next });
-                onToast(`Added ${added.length} housing portal rule${added.length === 1 ? "" : "s"}`);
-              }}
-            >
-              + Housing portals
-            </button>
+            {AUTO_TAG_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="btn tiny"
+                onClick={() => {
+                  const existingDomains = new Set(
+                    settings.domainTagRules.map(
+                      (r) => `${r.domain.toLowerCase()}=${r.tag.toLowerCase()}`,
+                    ),
+                  );
+                  const existingKeywords = new Set(
+                    settings.keywordTagRules.map(
+                      (r) => `${r.keyword.toLowerCase()}=${r.tag.toLowerCase()}`,
+                    ),
+                  );
+                  const addedDomains = preset.domains.filter(
+                    (r) => !existingDomains.has(`${r.domain}=${r.tag}`),
+                  );
+                  const addedKeywords = (preset.keywords ?? []).filter(
+                    (r) => !existingKeywords.has(`${r.keyword}=${r.tag}`),
+                  );
+                  const totalAdded = addedDomains.length + addedKeywords.length;
+                  if (totalAdded === 0) {
+                    onToast(`${preset.label} rules already added`);
+                    return;
+                  }
+                  const nextDomains = [...settings.domainTagRules, ...addedDomains];
+                  const nextKeywords = [...settings.keywordTagRules, ...addedKeywords];
+                  setDomainText(nextDomains.map((r) => `${r.domain} = ${r.tag}`).join("\n"));
+                  setKeywordText(nextKeywords.map((r) => `${r.keyword} = ${r.tag}`).join("\n"));
+                  void update({
+                    domainTagRules: nextDomains,
+                    keywordTagRules: nextKeywords,
+                  });
+                  onToast(
+                    `Added ${totalAdded} ${preset.label.toLowerCase()} rule${totalAdded === 1 ? "" : "s"}`,
+                  );
+                }}
+              >
+                + {preset.label}
+              </button>
+            ))}
           </div>
           <label className="toggle-row" style={{ marginTop: 10 }}>
             <input

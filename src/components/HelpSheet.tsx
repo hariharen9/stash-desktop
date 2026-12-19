@@ -18,11 +18,7 @@ export function HelpSheet({
               <span>Open the Quick Panel from anywhere</span>
             </li>
             <li>
-              <Kbd>Ctrl/⌘</Kbd> <Kbd>Shift</Kbd> <Kbd>Alt</Kbd> <Kbd>S</Kbd>
-              <span>Snip & Stash — drag a screen region into clipboard + library</span>
-            </li>
-            <li>
-              <Kbd>Ctrl/⌘</Kbd> <Kbd>V</Kbd>
+              <Kbd>Ctrl/⌘</Kbd> <Kbd>C</Kbd>
               <span>Copy anything — Stash records it automatically</span>
             </li>
           </ul>

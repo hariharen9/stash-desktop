@@ -35,12 +35,11 @@ export function isTauri(): boolean {
   );
 }
 
-export function getWindowLabel(): "main" | "panel" | "snip" {
+export function getWindowLabel(): "main" | "panel" {
   if (isTauri()) {
     try {
       const label = getCurrentWindow().label;
       if (label === "panel") return "panel";
-      if (label === "snip") return "snip";
       return "main";
     } catch {
       return "main";
@@ -49,7 +48,6 @@ export function getWindowLabel(): "main" | "panel" | "snip" {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
     if (params.get("window") === "panel") return "panel";
-    if (params.get("window") === "snip") return "snip";
   }
   return "main";
 }
@@ -672,6 +670,35 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       emitMock();
       return undefined as T;
     }
+    case "rename_tag": {
+      const oldClean = cleanTag(String(args.oldTag ?? ""));
+      const newClean = cleanTag(String(args.newTag ?? ""));
+      if (!oldClean || !newClean) throw new Error("Tag name cannot be empty");
+      if (oldClean === newClean) return 0 as unknown as T;
+      let count = 0;
+      for (const c of db.clips) {
+        if (c.tags.includes(oldClean)) {
+          c.tags = [...new Set(c.tags.map((t) => (t === oldClean ? newClean : t)))];
+          count++;
+        }
+      }
+      saveMock(db);
+      emitMock();
+      return count as unknown as T;
+    }
+    case "delete_tag": {
+      const clean = cleanTag(String(args.tag ?? ""));
+      let count = 0;
+      for (const c of db.clips) {
+        if (c.tags.includes(clean)) {
+          c.tags = c.tags.filter((t) => t !== clean);
+          count++;
+        }
+      }
+      saveMock(db);
+      emitMock();
+      return count as unknown as T;
+    }
     case "bulk_import": {
       const items = (args.items as ImportItem[]) ?? [];
       const skipDuplicates = args.skipDuplicates !== false;
@@ -799,18 +826,6 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
         saveMock(db);
         emitMock();
       }
-      return undefined as T;
-    }
-    case "start_snip": {
-      throw new Error("Snip & Stash is available in the desktop app");
-    }
-    case "get_snip_info": {
-      throw new Error("No active snip");
-    }
-    case "finish_snip": {
-      throw new Error("No active snip");
-    }
-    case "cancel_snip": {
       return undefined as T;
     }
     case "load_samples": {
@@ -1185,6 +1200,12 @@ export const api = {
   deleteWorkspace(id: string): Promise<void> {
     return call<void>("delete_workspace", { id });
   },
+  renameTag(oldTag: string, newTag: string): Promise<number> {
+    return call<number>("rename_tag", { oldTag, newTag });
+  },
+  deleteTag(tag: string): Promise<number> {
+    return call<number>("delete_tag", { tag });
+  },
   bulkImport(
     items: ImportItem[],
     skipDuplicates: boolean,
@@ -1213,23 +1234,6 @@ export const api = {
   },
   enrichClip(id: string): Promise<void> {
     return call<void>("enrich_clip", { id });
-  },
-  startSnip(): Promise<void> {
-    return call<void>("start_snip");
-  },
-  getSnipInfo(): Promise<{ dataUrl: string; width: number; height: number }> {
-    return call<{ dataUrl: string; width: number; height: number }>("get_snip_info");
-  },
-  finishSnip(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-  ): Promise<Clip> {
-    return call<Clip>("finish_snip", { x, y, width, height });
-  },
-  cancelSnip(): Promise<void> {
-    return call<void>("cancel_snip");
   },
   loadSamples(): Promise<number> {
     return call<number>("load_samples");
@@ -1369,34 +1373,6 @@ export function onClipboardSkipped(cb: (reason: string) => void): () => void {
   let unlisten: UnlistenFn | undefined;
   let cancelled = false;
   void listen<string>("clipboard-skipped", (event) => cb(event.payload)).then((fn) => {
-    if (cancelled) fn();
-    else unlisten = fn;
-  });
-  return () => {
-    cancelled = true;
-    unlisten?.();
-  };
-}
-
-export function onSnipSaved(cb: () => void): () => void {
-  if (!isTauri()) return () => {};
-  let unlisten: UnlistenFn | undefined;
-  let cancelled = false;
-  void listen("snip-saved", cb).then((fn) => {
-    if (cancelled) fn();
-    else unlisten = fn;
-  });
-  return () => {
-    cancelled = true;
-    unlisten?.();
-  };
-}
-
-export function onSnipStarted(cb: () => void): () => void {
-  if (!isTauri()) return () => {};
-  let unlisten: UnlistenFn | undefined;
-  let cancelled = false;
-  void listen("snip-started", cb).then((fn) => {
     if (cancelled) fn();
     else unlisten = fn;
   });

@@ -1,4 +1,4 @@
-import { ArrowRight, Library, Lock, Scissors, X } from "lucide-react";
+import { ArrowRight, Library, Lock, X } from "lucide-react";
 import { api, isTauri, startWindowDrag } from "../../lib/api";
 import { formatHotkey } from "../../lib/format";
 import { targetAppLabel } from "../../lib/smartPaste";
@@ -11,7 +11,6 @@ export function PanelHeader({
   vaultMode,
   embedded,
   onToggleVault,
-  onStartSnip,
   onClose,
 }: {
   hotkey: string;
@@ -19,7 +18,6 @@ export function PanelHeader({
   vaultMode: boolean;
   embedded: boolean;
   onToggleVault: () => void;
-  onStartSnip: () => void;
   onClose: () => void;
 }) {
   return (
@@ -51,14 +49,6 @@ export function PanelHeader({
           onClick={onToggleVault}
         >
           <Lock size={15} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
-          onClick={onStartSnip}
-        >
-          <Scissors size={15} />
         </button>
         {!embedded && (
           <button

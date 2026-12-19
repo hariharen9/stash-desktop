@@ -2864,3 +2864,9 @@ button.tag-pill:hover {
   background: var(--bg);
   color: var(--ink);
 }
+
+/* Make sidebar tag rows match workspace row layout with hover actions */
+.side-ws-row > .side-tag {
+  flex: 1;
+  min-width: 0;
+}

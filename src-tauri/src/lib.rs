@@ -12,7 +12,6 @@ mod watcher;
 pub(crate) use commands::prune_state;
 
 use commands::settings::{validate_hotkey, DEFAULT_HOTKEY};
-use commands::snip::open_snip;
 use commands::vault::lock_vault_now;
 use state::{AppState, PreviousTarget, VaultSession};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +19,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_autostart::MacosLauncher;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 fn main_is_visible(app: &AppHandle) -> bool {
     app.get_webview_window("main")
@@ -46,10 +45,9 @@ pub(crate) fn hide_panel_window(app: &AppHandle) {
 fn destroy_all_windows(app: &AppHandle) {
     {
         let state = app.state::<AppState>();
-        *state.snip.lock().unwrap() = None;
         *state.previous_target.lock().unwrap() = None;
     }
-    for label in ["panel", "snip", "main"] {
+    for label in ["panel", "main"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.destroy();
         }
@@ -261,12 +259,6 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
 }
 
 pub fn run() {
-    let snip_shortcut: Shortcut = "CommandOrControl+Shift+Alt+S"
-        .parse()
-        .expect("valid snip shortcut");
-    let snip_shortcut_handler = snip_shortcut;
-    let snip_shortcut_setup = snip_shortcut;
-
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
@@ -282,15 +274,9 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, shortcut, event| {
+                .with_handler(move |app, _shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        if shortcut == &snip_shortcut_handler {
-                            if let Err(e) = open_snip(app) {
-                                eprintln!("[stash] snip failed: {e}");
-                            }
-                        } else {
-                            toggle_panel(app);
-                        }
+                        toggle_panel(app);
                     }
                 })
                 .build(),
@@ -311,11 +297,9 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 suppress_hash: Mutex::new(None),
                 previous_target: Mutex::new(None),
-                snip: Mutex::new(None),
                 vault: Mutex::new(VaultSession::new()),
                 main_building: AtomicBool::new(false),
                 panel_building: AtomicBool::new(false),
-                snip_building: AtomicBool::new(false),
                 panel_shown_at: Mutex::new(None),
             });
 
@@ -343,11 +327,6 @@ pub fn run() {
                         let _ = db::save_settings(&conn, &guard);
                     }
                 }
-            }
-
-            // Optional second global shortcut for Snip & Stash.
-            if let Err(e) = app.global_shortcut().register(snip_shortcut_setup) {
-                eprintln!("[stash] could not register snip shortcut: {e}");
             }
 
             setup_tray(app)?;
@@ -384,6 +363,8 @@ pub fn run() {
             commands::clips::ocr_engine,
             commands::clips::ocr_clip,
             commands::clips::enrich_clip,
+            commands::clips::rename_tag,
+            commands::clips::delete_tag,
             commands::meta::show_main_window,
             commands::meta::show_panel,
             commands::meta::hide_panel,
@@ -397,10 +378,6 @@ pub fn run() {
             commands::meta::save_export,
             commands::meta::load_samples,
             commands::meta::unload_samples,
-            commands::snip::start_snip,
-            commands::snip::get_snip_info,
-            commands::snip::finish_snip,
-            commands::snip::cancel_snip,
             commands::vault::vault_status,
             commands::vault::vault_setup,
             commands::vault::vault_unlock,

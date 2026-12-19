@@ -1,5 +1,4 @@
 use crate::models::Settings;
-use image::RgbaImage;
 use rusqlite::Connection;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -52,14 +51,11 @@ pub struct AppState {
     pub suppress_hash: Mutex<Option<(String, Instant)>>,
     /// The app/window that was focused before the Quick Panel was opened.
     pub previous_target: Mutex<Option<PreviousTarget>>,
-    /// Screenshot waiting for a region selection in the Snip overlay.
-    pub snip: Mutex<Option<RgbaImage>>,
     /// Unlocked encrypted vault session (DEK in memory only while unlocked).
     pub vault: Mutex<VaultSession>,
     /// Guards against duplicate lazy window creation.
     pub main_building: AtomicBool,
     pub panel_building: AtomicBool,
-    pub snip_building: AtomicBool,
     /// Suppresses spurious focus-loss events right after the panel is shown.
     pub panel_shown_at: Mutex<Option<Instant>>,
 }

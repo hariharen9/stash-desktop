@@ -420,3 +420,32 @@ pub fn enrich_clip(app: AppHandle, state: State<'_, AppState>, id: String) -> Re
     metadata::spawn_enrich(app, id, clip.text);
     Ok(())
 }
+
+#[tauri::command]
+pub fn rename_tag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    old_tag: String,
+    new_tag: String,
+) -> Result<usize, String> {
+    let updated = {
+        let conn = state.db.lock().unwrap();
+        db::rename_tag(&conn, &old_tag, &new_tag)?
+    };
+    emit_changed(&app);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn delete_tag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    tag: String,
+) -> Result<usize, String> {
+    let updated = {
+        let conn = state.db.lock().unwrap();
+        db::delete_tag(&conn, &tag)?
+    };
+    emit_changed(&app);
+    Ok(updated)
+}

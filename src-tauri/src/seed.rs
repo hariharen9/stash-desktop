@@ -806,11 +806,9 @@ mod tests {
             settings: Mutex::new(Settings::default()),
             suppress_hash: Mutex::new(None),
             previous_target: Mutex::new(None),
-            snip: Mutex::new(None),
             vault: Mutex::new(crate::state::VaultSession::new()),
             main_building: std::sync::atomic::AtomicBool::new(false),
             panel_building: std::sync::atomic::AtomicBool::new(false),
-            snip_building: std::sync::atomic::AtomicBool::new(false),
             panel_shown_at: Mutex::new(None),
         };
 

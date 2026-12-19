@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowUpDown,
   FolderKanban,
@@ -8,9 +9,7 @@ import {
   Settings,
   Sparkles,
   X,
-  Zap,
 } from "lucide-react";
-import { formatHotkey } from "../../lib/format";
 import {
   FILTER_LIST,
   type VaultStatus,
@@ -18,12 +17,11 @@ import {
   type Workspace,
 } from "../../lib/types";
 import { FilterIcon } from "../icons";
-import { Kbd, TagPill } from "../ui";
+import { TagPill } from "../ui";
 
 export type SpecialView = "snippets" | "vault" | null;
 
 export function LibrarySidebar({
-  hotkey,
   specialView,
   filter,
   tag,
@@ -36,10 +34,11 @@ export function LibrarySidebar({
   workspaces,
   workspaceCounts,
   vaultStatus,
-  onOpenQuickPanel,
   onSelectFilter,
   onSelectSpecialView,
   onSelectTag,
+  onRenameTag,
+  onDeleteTag,
   onSelectSource,
   onSelectWorkspace,
   onNewWorkspace,
@@ -49,7 +48,6 @@ export function LibrarySidebar({
   onOpenHelp,
   onOpenImportExport,
 }: {
-  hotkey: string;
   specialView: SpecialView;
   filter: ViewFilter;
   tag: string | null;
@@ -62,10 +60,11 @@ export function LibrarySidebar({
   workspaces: Workspace[];
   workspaceCounts: Map<string, number>;
   vaultStatus: VaultStatus;
-  onOpenQuickPanel: () => void;
   onSelectFilter: (f: ViewFilter) => void;
   onSelectSpecialView: (view: SpecialView) => void;
   onSelectTag: (t: string) => void;
+  onRenameTag: (tag: string) => void;
+  onDeleteTag: (tag: string) => void;
   onSelectSource: (s: string) => void;
   onSelectWorkspace: (id: string) => void;
   onNewWorkspace: () => void;
@@ -82,12 +81,6 @@ export function LibrarySidebar({
         <span className="side-badge">DESKTOP</span>
       </div>
       <p className="side-tag">save it, find it.</p>
-
-      <button type="button" className="btn pri side-quick" onClick={onOpenQuickPanel}>
-        <Zap size={16} /> Quick Panel
-        <span className="sp" />
-        <Kbd>{formatHotkey(hotkey)}</Kbd>
-      </button>
 
       <nav className="side-nav">
         {FILTER_LIST.map((f) => {
@@ -123,25 +116,13 @@ export function LibrarySidebar({
       </nav>
 
       {tagCounts.length > 0 && (
-        <div className="side-sec">
-          <div className="side-sec-head">
-            <span>Tags</span>
-            <span className="mut small">{tagCounts.length}</span>
-          </div>
-          <div className="side-tags">
-            {tagCounts.slice(0, 14).map(({ tag: t, count }) => (
-              <button
-                key={t}
-                type="button"
-                className={`side-tag${tag === t ? " on" : ""}`}
-                onClick={() => onSelectTag(t)}
-              >
-                <TagPill tag={t} active={tag === t} />
-                <span className="side-count">{count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <TagSection
+          tagCounts={tagCounts}
+          activeTag={tag}
+          onSelectTag={onSelectTag}
+          onRenameTag={onRenameTag}
+          onDeleteTag={onDeleteTag}
+        />
       )}
 
       {sourceCounts.length > 0 && (
@@ -265,5 +246,77 @@ export function LibrarySidebar({
         </button>
       </div>
     </aside>
+  );
+}
+
+function TagSection({
+  tagCounts,
+  activeTag,
+  onSelectTag,
+  onRenameTag,
+  onDeleteTag,
+}: {
+  tagCounts: Array<{ tag: string; count: number }>;
+  activeTag: string | null;
+  onSelectTag: (t: string) => void;
+  onRenameTag: (t: string) => void;
+  onDeleteTag: (t: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? tagCounts : tagCounts.slice(0, 14);
+  return (
+    <div className="side-sec">
+      <div className="side-sec-head">
+        <span>Tags</span>
+        <span className="row gap-6">
+          <span className="mut small">{tagCounts.length}</span>
+          {tagCounts.length > 14 && (
+            <button
+              type="button"
+              className="side-add"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? "Less" : "All"}
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="side-tags">
+        {visible.map(({ tag: t, count }) => (
+          <div key={t} className={`side-ws-row${activeTag === t ? " on" : ""}`}>
+            <button
+              type="button"
+              className={`side-tag${activeTag === t ? " on" : ""}`}
+              onClick={() => onSelectTag(t)}
+            >
+              <TagPill tag={t} active={activeTag === t} />
+              <span className="side-count">{count}</span>
+            </button>
+            <button
+              type="button"
+              className="side-mini"
+              title={`Rename #${t}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRenameTag(t);
+              }}
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              type="button"
+              className="side-mini"
+              title={`Delete #${t} from all clips`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteTag(t);
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

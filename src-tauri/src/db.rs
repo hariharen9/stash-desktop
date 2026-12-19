@@ -640,6 +640,82 @@ pub fn clean_tags(tags: Vec<String>) -> Vec<String> {
     out
 }
 
+/// Rename a tag across all clips (deduplicating when the target tag already exists on a clip)
+/// and refresh the FTS5 index for affected rows.
+pub fn rename_tag(conn: &Connection, old_tag: &str, new_tag: &str) -> Result<usize, String> {
+    let old_clean = old_tag.trim().trim_start_matches('#').to_lowercase();
+    let new_clean = new_tag.trim().trim_start_matches('#').to_lowercase();
+    if old_clean.is_empty() || new_clean.is_empty() {
+        return Err("Tag name cannot be empty".into());
+    }
+    if old_clean == new_clean {
+        return Ok(0);
+    }
+    let ids: Vec<String> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id FROM clips WHERE EXISTS (SELECT 1 FROM json_each(clips.tags) WHERE json_each.value = ?1)",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![old_clean], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+    let mut updated = 0usize;
+    for id in ids {
+        if let Some(mut clip) = get_clip(conn, &id)? {
+            let renamed: Vec<String> = clip
+                .tags
+                .into_iter()
+                .map(|t| if t == old_clean { new_clean.clone() } else { t })
+                .collect();
+            clip.tags = clean_tags(renamed);
+            write_clip_row(conn, &clip)?;
+            fts_upsert(conn, &clip);
+            updated += 1;
+        }
+    }
+    Ok(updated)
+}
+
+/// Remove a tag from every clip that has it and refresh the FTS5 index for affected rows.
+pub fn delete_tag(conn: &Connection, tag: &str) -> Result<usize, String> {
+    let clean = tag.trim().trim_start_matches('#').to_lowercase();
+    if clean.is_empty() {
+        return Ok(0);
+    }
+    let ids: Vec<String> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id FROM clips WHERE EXISTS (SELECT 1 FROM json_each(clips.tags) WHERE json_each.value = ?1)",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![clean], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        out
+    };
+    let mut updated = 0usize;
+    for id in ids {
+        if let Some(mut clip) = get_clip(conn, &id)? {
+            clip.tags.retain(|t| t != &clean);
+            write_clip_row(conn, &clip)?;
+            fts_upsert(conn, &clip);
+            updated += 1;
+        }
+    }
+    Ok(updated)
+}
+
 fn write_clip_row(conn: &Connection, clip: &Clip) -> Result<(), String> {
     let files_json = if clip.files.is_empty() {
         None

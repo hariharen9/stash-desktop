@@ -2,7 +2,6 @@ import {
   ArrowUpDown,
   LayoutGrid,
   Lock,
-  Scissors,
   Search,
   Settings,
   SunMoon,
@@ -10,10 +9,12 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { formatHotkey } from "../../lib/format";
 import type { SortMode } from "../../lib/search";
 import type { SpecialView } from "./LibrarySidebar";
 
 export function LibraryHeader({
+  hotkey,
   specialView,
   query,
   sort,
@@ -22,11 +23,11 @@ export function LibraryHeader({
   onSortChange,
   onLayoutChange,
   onOpenQuickPanel,
-  onStartSnip,
   onCycleTheme,
   onOpenImportExport,
   onOpenSettings,
 }: {
+  hotkey: string;
   specialView: SpecialView;
   query: string;
   sort: SortMode;
@@ -35,7 +36,6 @@ export function LibraryHeader({
   onSortChange: (s: SortMode) => void;
   onLayoutChange: (l: "cards" | "table") => void;
   onOpenQuickPanel: () => void;
-  onStartSnip: () => void;
   onCycleTheme: () => void;
   onOpenImportExport: () => void;
   onOpenSettings: () => void;
@@ -103,16 +103,13 @@ export function LibraryHeader({
       )}
       <span className="sp" />
 
-      <button type="button" className="btn pri" onClick={onOpenQuickPanel}>
-        <Zap size={15} /> Quick Panel
-      </button>
       <button
         type="button"
-        className="icon-btn"
-        title="Snip & Stash (Ctrl/⌘ + Shift + Alt + S)"
-        onClick={onStartSnip}
+        className="btn pri"
+        onClick={onOpenQuickPanel}
+        title={`Open Quick Panel (${formatHotkey(hotkey)})`}
       >
-        <Scissors size={16} />
+        <Zap size={15} /> Quick Panel
       </button>
       <button type="button" className="icon-btn" onClick={onCycleTheme} title="Cycle theme">
         <SunMoon size={16} />
