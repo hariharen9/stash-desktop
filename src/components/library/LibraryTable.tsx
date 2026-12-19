@@ -1,8 +1,10 @@
 import type { MouseEvent } from "react";
 import { Copy, RotateCcw, Star, Trash2 } from "lucide-react";
 import { timeAgo } from "../../lib/format";
+import { parseClipSource } from "../../lib/sources";
 import type { Clip } from "../../lib/types";
 import { ClipPreview } from "../ClipPreview";
+import { SourceIcon } from "../icons";
 import { KindBadge, TagPill } from "../ui";
 
 export function LibraryTable({
@@ -55,6 +57,7 @@ export function LibraryTable({
         <tbody>
           {clips.map((clip) => {
             const isSelected = selectedIds.has(clip.id);
+            const parsedSource = parseClipSource(clip.sourceApp, clip.sourceWindow);
             return (
             <tr
               key={clip.id}
@@ -82,10 +85,17 @@ export function LibraryTable({
               <td className="table-clip">
                 <ClipPreview clip={clip} query={query} compact />
               </td>
-              <td className="mut small">
-                {clip.sourceApp ?? "—"}
-                {clip.sourceWindow ? (
-                  <div className="truncate small">{clip.sourceWindow}</div>
+              <td className="mut small" title={parsedSource?.tooltip}>
+                {parsedSource ? (
+                  <span className="row gap-4">
+                    <SourceIcon category={parsedSource.category} size={12} />
+                    <span>{parsedSource.chipLabel}</span>
+                  </span>
+                ) : (
+                  "—"
+                )}
+                {parsedSource?.detail ? (
+                  <div className="truncate small">{parsedSource.detail}</div>
                 ) : null}
               </td>
               <td>

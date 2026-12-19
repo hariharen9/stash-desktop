@@ -10,11 +10,13 @@ import {
   ExternalLink,
   FileText,
   Folder,
+  Globe,
   Image as ImageIcon,
   Layers,
   Link2,
   MessageCircle,
   MessagesSquare,
+  Monitor,
   Music2,
   Newspaper,
   Package,
@@ -26,6 +28,7 @@ import {
   Star,
   Table2,
   Tag,
+  Terminal,
   Trash2,
   Type,
   Video,
@@ -33,6 +36,7 @@ import {
   History,
   type LucideIcon,
 } from "lucide-react";
+import type { SourceCategory } from "../lib/sources";
 import type { ClipKind, ItemStatus } from "../lib/types";
 
 const FILTER_ICONS: Record<string, LucideIcon> = {
@@ -203,4 +207,48 @@ export function LinkKindIcon({
 }) {
   const Icon = LINK_KIND_ICONS[kind] ?? ExternalLink;
   return <Icon size={size} color={color} strokeWidth={2.3} aria-hidden="true" />;
+}
+
+const SOURCE_CATEGORY_ICONS: Record<SourceCategory, LucideIcon> = {
+  ai: Sparkles,
+  browser: Globe,
+  editor: Code2,
+  terminal: Terminal,
+  files: Folder,
+  design: Palette,
+  notes: FileText,
+  chat: MessagesSquare,
+  other: Monitor,
+};
+
+const SOURCE_CATEGORY_COLORS: Record<SourceCategory, string> = {
+  ai: "#7048e8",
+  browser: "#1c7ed6",
+  editor: "#364fc7",
+  terminal: "#2b8a3e",
+  files: "#d9480f",
+  design: "#c2255c",
+  notes: "#b35c00",
+  chat: "#0b7285",
+  other: "#495057",
+};
+
+export function SourceIcon({
+  category,
+  size = 12,
+  color,
+}: {
+  category: SourceCategory;
+  size?: number;
+  color?: string;
+}) {
+  const Icon = SOURCE_CATEGORY_ICONS[category] ?? Monitor;
+  return (
+    <Icon
+      size={size}
+      color={color ?? SOURCE_CATEGORY_COLORS[category] ?? "currentColor"}
+      strokeWidth={2.3}
+      aria-hidden="true"
+    />
+  );
 }

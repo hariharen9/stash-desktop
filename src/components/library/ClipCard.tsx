@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   Copy,
   FolderKanban,
-  Monitor,
   Pencil,
   Pin,
   RotateCcw,
@@ -13,9 +12,10 @@ import {
 } from "lucide-react";
 import { effectiveKind } from "../../lib/detect";
 import { timeAgo } from "../../lib/format";
+import { parseClipSource } from "../../lib/sources";
 import { STATUS_LIST, type Clip } from "../../lib/types";
 import { ClipPreview } from "../ClipPreview";
-import { StatusIcon } from "../icons";
+import { SourceIcon, StatusIcon } from "../icons";
 import { KindBadge, TagPill } from "../ui";
 
 export const ClipCard = memo(function ClipCard({
@@ -48,10 +48,11 @@ export const ClipCard = memo(function ClipCard({
   onTrash: (clip: Clip) => void;
   onOpenUrl: (clip: Clip) => void;
   onTagClick: (tag: string) => void;
-  onSourceClick: (source: string) => void;
+  onSourceClick: (appKey: string, subKey?: string | null) => void;
   onToggleCheckbox: (clip: Clip, lineIndex: number) => void;
 }) {
   const kind = effectiveKind(clip);
+  const parsedSource = parseClipSource(clip.sourceApp, clip.sourceWindow);
   const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
   const snoozedFuture =
     clip.snoozedUntil !== undefined && clip.snoozedUntil > Date.now();
@@ -138,17 +139,18 @@ export const ClipCard = memo(function ClipCard({
       )}
 
       <div className="clip-card-meta">
-        {clip.sourceApp && (
+        {parsedSource && (
           <button
             type="button"
             className="meta-chip clickable"
-            title={clip.sourceWindow ?? undefined}
+            title={parsedSource.tooltip}
             onClick={(e) => {
               e.stopPropagation();
-              onSourceClick(clip.sourceApp!);
+              onSourceClick(parsedSource.appKey, parsedSource.subKey ?? null);
             }}
           >
-            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
+            <SourceIcon category={parsedSource.category} size={11} />{" "}
+            {parsedSource.chipLabel}
           </button>
         )}
         {clip.tags.slice(0, 5).map((t) => (

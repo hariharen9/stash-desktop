@@ -1,22 +1,24 @@
 import { useState } from "react";
 import {
   ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
   FolderKanban,
   HelpCircle,
   Lock,
-  Monitor,
   Pencil,
   Settings,
   Sparkles,
   X,
 } from "lucide-react";
+import type { SmartSourceGroup } from "../../lib/sources";
 import {
   FILTER_LIST,
   type VaultStatus,
   type ViewFilter,
   type Workspace,
 } from "../../lib/types";
-import { FilterIcon } from "../icons";
+import { FilterIcon, SourceIcon } from "../icons";
 import { TagPill } from "../ui";
 
 export type SpecialView = "snippets" | "vault" | null;
@@ -26,11 +28,12 @@ export function LibrarySidebar({
   filter,
   tag,
   source,
+  subSource,
   workspace,
   filterCounts,
   snippetsCount,
   tagCounts,
-  sourceCounts,
+  sourceGroups,
   workspaces,
   workspaceCounts,
   vaultStatus,
@@ -52,11 +55,12 @@ export function LibrarySidebar({
   filter: ViewFilter;
   tag: string | null;
   source: string | null;
+  subSource: string | null;
   workspace: string | null;
   filterCounts: Partial<Record<ViewFilter, number>>;
   snippetsCount: number;
   tagCounts: Array<{ tag: string; count: number }>;
-  sourceCounts: Array<{ source: string; count: number }>;
+  sourceGroups: SmartSourceGroup[];
   workspaces: Workspace[];
   workspaceCounts: Map<string, number>;
   vaultStatus: VaultStatus;
@@ -65,7 +69,7 @@ export function LibrarySidebar({
   onSelectTag: (t: string) => void;
   onRenameTag: (tag: string) => void;
   onDeleteTag: (tag: string) => void;
-  onSelectSource: (s: string) => void;
+  onSelectSource: (appKey: string, subKey?: string | null) => void;
   onSelectWorkspace: (id: string) => void;
   onNewWorkspace: () => void;
   onRenameWorkspace: (w: Workspace) => void;
@@ -125,28 +129,13 @@ export function LibrarySidebar({
         />
       )}
 
-      {sourceCounts.length > 0 && (
-        <div className="side-sec">
-          <div className="side-sec-head">
-            <span>Sources</span>
-            <span className="mut small">{sourceCounts.length}</span>
-          </div>
-          <div className="side-tags">
-            {sourceCounts.slice(0, 10).map(({ source: s, count }) => (
-              <button
-                key={s}
-                type="button"
-                className={`side-source${source === s ? " on" : ""}`}
-                onClick={() => onSelectSource(s)}
-              >
-                <span className="truncate side-item-label">
-                  <Monitor size={13} color="#1c7ed6" /> {s}
-                </span>
-                <span className="side-count">{count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+      {sourceGroups.length > 0 && (
+        <SourceSection
+          sourceGroups={sourceGroups}
+          activeSource={source}
+          activeSubSource={subSource}
+          onSelectSource={onSelectSource}
+        />
       )}
 
       <div className="side-sec">
@@ -316,6 +305,115 @@ function TagSection({
             </button>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function SourceSection({
+  sourceGroups,
+  activeSource,
+  activeSubSource,
+  onSelectSource,
+}: {
+  sourceGroups: SmartSourceGroup[];
+  activeSource: string | null;
+  activeSubSource: string | null;
+  onSelectSource: (appKey: string, subKey?: string | null) => void;
+}) {
+  const [expandedApps, setExpandedApps] = useState<Set<string>>(() => new Set());
+  const [showAll, setShowAll] = useState(false);
+
+  const toggleExpand = (appKey: string) => {
+    setExpandedApps((prev) => {
+      const next = new Set(prev);
+      if (next.has(appKey)) next.delete(appKey);
+      else next.add(appKey);
+      return next;
+    });
+  };
+
+  const visible = showAll ? sourceGroups : sourceGroups.slice(0, 10);
+
+  return (
+    <div className="side-sec">
+      <div className="side-sec-head">
+        <span>Sources</span>
+        <span className="row gap-6">
+          <span className="mut small">{sourceGroups.length}</span>
+          {sourceGroups.length > 10 && (
+            <button
+              type="button"
+              className="side-add"
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {showAll ? "Less" : "All"}
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="side-tags">
+        {visible.map((group) => {
+          const isAppActive = activeSource === group.appKey && !activeSubSource;
+          const isExpanded =
+            group.subs.length > 0 &&
+            (expandedApps.has(group.appKey) || activeSource === group.appKey);
+          return (
+            <div key={group.appKey} className="side-source-group">
+              <div className={`side-ws-row${isAppActive ? " on" : ""}`}>
+                <button
+                  type="button"
+                  className={`side-source${isAppActive ? " on" : ""}`}
+                  onClick={() => onSelectSource(group.appKey, null)}
+                >
+                  <span className="truncate side-item-label">
+                    <SourceIcon category={group.category} size={13} />
+                    {group.appName}
+                  </span>
+                  <span className="side-count">{group.count}</span>
+                </button>
+                {group.subs.length > 0 ? (
+                  <button
+                    type="button"
+                    className="side-mini side-chevron-slot"
+                    title={isExpanded ? "Hide sub-sources" : "Show sub-sources"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleExpand(group.appKey);
+                    }}
+                  >
+                    {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  </button>
+                ) : (
+                  <span className="side-chevron-slot" aria-hidden="true" />
+                )}
+              </div>
+              {isExpanded && (
+                <div className="side-subsources">
+                  {group.subs.map((sub) => {
+                    const isSubActive =
+                      activeSource === group.appKey && activeSubSource === sub.key;
+                    return (
+                      <button
+                        key={sub.key}
+                        type="button"
+                        className={`side-subsource${isSubActive ? " on" : ""}`}
+                        onClick={() => onSelectSource(group.appKey, sub.key)}
+                        title={`${group.appName} · ${sub.label}`}
+                      >
+                        <span className="truncate side-item-label">
+                          <SourceIcon category={sub.category} size={11} />
+                          {sub.label}
+                        </span>
+                        <span className="side-count">{sub.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

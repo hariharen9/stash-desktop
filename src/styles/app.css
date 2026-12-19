@@ -2870,3 +2870,61 @@ button.tag-pill:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* Smart Sources nested sub-sources */
+.side-source-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.side-subsources {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding-left: 8px;
+  border-left: 2px dashed rgba(22, 22, 22, 0.2);
+}
+.side-subsource {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.side-subsource:hover {
+  background: var(--card);
+  border-color: var(--bd);
+}
+.side-subsource.on {
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--bd);
+  font-weight: 800;
+}
+
+/* Align Smart Source counts & chevrons into crisp vertical columns */
+.side-chevron-slot {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.7;
+}
+.side-source-group .side-count,
+.side-subsource .side-count {
+  font-variant-numeric: tabular-nums;
+  min-width: 18px;
+  text-align: right;
+}

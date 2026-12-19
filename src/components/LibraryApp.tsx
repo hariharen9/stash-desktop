@@ -7,7 +7,6 @@ import {
 } from "react";
 import {
   FolderKanban,
-  Monitor,
   Pin,
   Plus,
   Trash2,
@@ -31,11 +30,11 @@ import {
 } from "../lib/detect";
 import { dayLabel } from "../lib/format";
 import {
-  collectSources,
   collectTags,
   countForFilter,
   type SortMode,
 } from "../lib/search";
+import { collectSmartSources, parseClipSource } from "../lib/sources";
 import {
   FILTER_LIST,
   type Clip,
@@ -50,6 +49,7 @@ import { HelpSheet } from "./HelpSheet";
 import { ImportExportSheet } from "./ImportExportSheet";
 import { BulkActionBar } from "./library/BulkActionBar";
 import { ClipCard } from "./library/ClipCard";
+import { SourceIcon } from "./icons";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { LibrarySidebar, type SpecialView } from "./library/LibrarySidebar";
 import { LibraryTable } from "./library/LibraryTable";
@@ -94,6 +94,7 @@ export function LibraryApp() {
   const [specialView, setSpecialView] = useState<SpecialView>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [subSource, setSubSource] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("recent");
@@ -119,9 +120,27 @@ export function LibraryApp() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
 
+  const sourceGroups = useMemo(() => collectSmartSources(clips), [clips]);
+  const activeSourceGroup = useMemo(
+    () => (source ? sourceGroups.find((g) => g.appKey === source) ?? null : null),
+    [sourceGroups, source],
+  );
+  const activeSubSourceObj = useMemo(
+    () =>
+      activeSourceGroup && subSource
+        ? activeSourceGroup.subs.find((s) => s.key === subSource) ?? null
+        : null,
+    [activeSourceGroup, subSource],
+  );
+  const sqlSourceArg = useMemo(() => {
+    if (!source) return undefined;
+    // Pass the raw name when available (case-insensitive SQL match merges casings like explorer/Explorer).
+    return activeSourceGroup?.rawNames[0] ?? source;
+  }, [source, activeSourceGroup]);
+
   const {
-    items: filteredClips,
-    total: filteredTotal,
+    items: pagedClips,
+    total: pagedTotal,
     hasMore,
     loading,
     loadingMore,
@@ -130,14 +149,22 @@ export function LibraryApp() {
     {
       filter,
       tag: tag ?? undefined,
-      source: source ?? undefined,
+      source: sqlSourceArg,
       workspace: workspace ?? undefined,
       query,
       sort,
     },
-    200,
+    subSource ? 500 : 200,
     specialView === null,
   );
+
+  const filteredClips = useMemo(() => {
+    if (!subSource) return pagedClips;
+    return pagedClips.filter(
+      (c) => parseClipSource(c.sourceApp, c.sourceWindow)?.subKey === subSource,
+    );
+  }, [pagedClips, subSource]);
+  const filteredTotal = subSource ? filteredClips.length : pagedTotal;
 
   const workspaceNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -172,7 +199,6 @@ export function LibraryApp() {
   );
 
   const tagCounts = useMemo(() => collectTags(clips), [clips]);
-  const sourceCounts = useMemo(() => collectSources(clips), [clips]);
   const detailClip = useMemo(
     () =>
       detailId
@@ -204,7 +230,7 @@ export function LibraryApp() {
   // Clear selection when navigating across filters, workspaces, or special views.
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [filter, tag, source, workspace, specialView]);
+  }, [filter, tag, source, subSource, workspace, specialView]);
 
   const toggleSelect = useCallback((clip: Clip) => {
     setSelectedIds((prev) => {
@@ -451,6 +477,7 @@ export function LibraryApp() {
     setFilter(f);
     setTag(null);
     setSource(null);
+    setSubSource(null);
     setWorkspace(null);
   };
 
@@ -463,17 +490,25 @@ export function LibraryApp() {
     setSpecialView(null);
     setFilter("all");
     setSource(null);
+    setSubSource(null);
     setWorkspace(null);
     setTag((cur) => (cur === t ? null : t));
   }, []);
 
-  const selectSource = useCallback((s: string) => {
+  const selectSource = useCallback((appKey: string, subKey?: string | null) => {
     setSpecialView(null);
     setFilter("all");
     setTag(null);
     setWorkspace(null);
-    setSource((cur) => (cur === s ? null : s));
-  }, []);
+    const nextSub = subKey ?? null;
+    if (source === appKey && subSource === nextSub) {
+      setSource(null);
+      setSubSource(null);
+    } else {
+      setSource(appKey);
+      setSubSource(nextSub);
+    }
+  }, [source, subSource]);
 
   const openDetail = useCallback((clip: Clip) => {
     setDetailId(clip.id);
@@ -520,6 +555,7 @@ export function LibraryApp() {
     setFilter("all");
     setTag(null);
     setSource(null);
+    setSubSource(null);
     setWorkspace((cur) => (cur === id ? null : id));
   };
 
@@ -646,11 +682,12 @@ export function LibraryApp() {
         filter={filter}
         tag={tag}
         source={source}
+        subSource={subSource}
         workspace={workspace}
         filterCounts={filterCounts}
         snippetsCount={snippets.length}
         tagCounts={tagCounts}
-        sourceCounts={sourceCounts}
+        sourceGroups={sourceGroups}
         workspaces={workspaces}
         workspaceCounts={workspaceCounts}
         vaultStatus={vault.status}
@@ -722,8 +759,17 @@ export function LibraryApp() {
                       `#${tag}`
                     ) : source ? (
                       <>
-                        <Monitor size={19} color="#1c7ed6" />
-                        {source}
+                        <SourceIcon
+                          category={
+                            activeSubSourceObj?.category ??
+                            activeSourceGroup?.category ??
+                            "other"
+                          }
+                          size={19}
+                        />
+                        {activeSubSourceObj
+                          ? `${activeSourceGroup?.appName ?? source} · ${activeSubSourceObj.label}`
+                          : activeSourceGroup?.appName ?? source}
                       </>
                     ) : query ? (
                       `Search: “${query}”`
@@ -748,8 +794,26 @@ export function LibraryApp() {
                     </button>
                   )}
                   {source && (
-                    <button type="button" className="chip on" onClick={() => setSource(null)}>
-                      <Monitor size={12} /> {source} <X size={12} />
+                    <button
+                      type="button"
+                      className="chip on"
+                      onClick={() => {
+                        setSource(null);
+                        setSubSource(null);
+                      }}
+                    >
+                      <SourceIcon
+                        category={
+                          activeSubSourceObj?.category ??
+                          activeSourceGroup?.category ??
+                          "other"
+                        }
+                        size={12}
+                      />{" "}
+                      {activeSubSourceObj
+                        ? activeSubSourceObj.label
+                        : activeSourceGroup?.appName ?? source}{" "}
+                      <X size={12} />
                     </button>
                   )}
                   {query && (

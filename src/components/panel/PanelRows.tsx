@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Monitor, Pin, Sparkles, Star } from "lucide-react";
+import { Pin, Sparkles, Star } from "lucide-react";
 import { highlightCodeToHtml } from "../../lib/codeHighlight";
 import {
   clipTitle,
@@ -13,7 +13,9 @@ import {
 import { timeAgo } from "../../lib/format";
 import { splitHighlight } from "../../lib/search";
 import { snippetPreview } from "../../lib/snippet";
+import { parseClipSource } from "../../lib/sources";
 import type { Clip, Snippet } from "../../lib/types";
+import { SourceIcon } from "../icons";
 import { LazyClipImage } from "../LazyClipImage";
 import { KindBadge } from "../ui";
 
@@ -151,6 +153,7 @@ export const ClipRow = memo(function ClipRow({
   onSelect: (index: number) => void;
   onPaste: (index: number) => void;
 }) {
+  const parsedSource = parseClipSource(clip.sourceApp, clip.sourceWindow);
   return (
     <button
       type="button"
@@ -167,9 +170,10 @@ export const ClipRow = memo(function ClipRow({
       </div>
       <ClipRowPreview clip={clip} query={query} />
       <div className="panel-row-meta">
-        {clip.sourceApp && (
-          <span className="meta-chip" title={clip.sourceWindow ?? undefined}>
-            <Monitor size={11} color="#1c7ed6" /> {clip.sourceApp}
+        {parsedSource && (
+          <span className="meta-chip" title={parsedSource.tooltip}>
+            <SourceIcon category={parsedSource.category} size={11} />{" "}
+            {parsedSource.chipLabel}
           </span>
         )}
         {clip.tags.slice(0, 3).map((t) => (
