@@ -58,7 +58,7 @@ function matchesWord(haystack: string, word: string): boolean {
 }
 
 export function isDueSnooze(clip: Clip, now = Date.now()): boolean {
-  return clip.snoozedUntil !== undefined && clip.snoozedUntil <= now;
+  return clip.snoozedUntil != null && clip.snoozedUntil > 0 && clip.snoozedUntil <= now;
 }
 
 function isResurfaceCandidate(clip: Clip, now: number): boolean {
@@ -103,7 +103,7 @@ export function filterClips(
     }
     if (filter !== "trash" && filter !== "archived") {
       const snoozedFuture =
-        clip.snoozedUntil !== undefined && clip.snoozedUntil > now;
+        clip.snoozedUntil != null && clip.snoozedUntil > 0 && clip.snoozedUntil > now;
       if (filter === "snoozed") {
         if (!snoozedFuture) return false;
       } else if (snoozedFuture) {
@@ -231,7 +231,7 @@ export function countForFilter(
     if (filter === "archived") return clip.archived;
     if (clip.archived) return false;
     const snoozedFuture =
-      clip.snoozedUntil !== undefined && clip.snoozedUntil > now;
+      clip.snoozedUntil != null && clip.snoozedUntil > 0 && clip.snoozedUntil > now;
     if (filter === "snoozed") return snoozedFuture;
     if (snoozedFuture) return false;
     if (filter === "all") return true;

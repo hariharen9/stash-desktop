@@ -271,8 +271,9 @@ export function suggestedTransforms(text: string, kind?: string): Transform[] {
     push("extract-urls");
   }
   if (kind === "color" || isColorText(t)) {
-    push("color-hex");
-    push("color-rgb");
+    const isHex = t.startsWith("#");
+    push(isHex ? "color-rgb" : "color-hex");
+    push(isHex ? "color-hex" : "color-rgb");
   }
   const looksJson =
     (t.startsWith("{") && t.endsWith("}")) ||
@@ -281,7 +282,12 @@ export function suggestedTransforms(text: string, kind?: string): Transform[] {
     push("json-pretty");
     push("json-minify");
   }
-  if (t.includes("\n")) {
+  if (kind === "code" && !looksJson) {
+    push("trim");
+    push("base64-encode");
+    push("shell-quote");
+  }
+  if (t.includes("\n") && kind !== "code") {
     push("sort-lines");
     push("dedupe-lines");
     push("join-commas");

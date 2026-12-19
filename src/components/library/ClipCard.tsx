@@ -55,9 +55,9 @@ export const ClipCard = memo(function ClipCard({
   const parsedSource = parseClipSource(clip.sourceApp, clip.sourceWindow);
   const statusInfo = STATUS_LIST.find((s) => s.value === clip.status);
   const snoozedFuture =
-    clip.snoozedUntil !== undefined && clip.snoozedUntil > Date.now();
+    clip.snoozedUntil != null && clip.snoozedUntil > 0 && clip.snoozedUntil > Date.now();
   const snoozeDue =
-    clip.snoozedUntil !== undefined && clip.snoozedUntil <= Date.now();
+    clip.snoozedUntil != null && clip.snoozedUntil > 0 && clip.snoozedUntil <= Date.now();
 
   return (
     <article
