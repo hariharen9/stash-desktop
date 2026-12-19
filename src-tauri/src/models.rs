@@ -40,6 +40,27 @@ pub struct Clip {
     pub is_seed: bool,
 }
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPage {
+    pub items: Vec<Clip>,
+    pub total: i64,
+    pub has_more: bool,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipListQuery {
+    pub filter: Option<String>,
+    pub tag: Option<String>,
+    pub source: Option<String>,
+    pub workspace: Option<String>,
+    pub query: Option<String>,
+    pub sort: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
 #[derive(Deserialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipPatch {

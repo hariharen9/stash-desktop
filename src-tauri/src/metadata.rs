@@ -2,8 +2,9 @@ use crate::db;
 use crate::state::AppState;
 use regex::Regex;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Read;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use url::Url;
@@ -26,7 +27,8 @@ fn decode_html_entities(input: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&apos;", "'");
-    let re = Regex::new(r"&#(\d+);").unwrap();
+    static NUMERIC_ENTITY_RE: OnceLock<Regex> = OnceLock::new();
+    let re = NUMERIC_ENTITY_RE.get_or_init(|| Regex::new(r"&#(\d+);").unwrap());
     out = re
         .replace_all(&out, |caps: &regex::Captures| {
             caps.get(1)
@@ -40,11 +42,24 @@ fn decode_html_entities(input: &str) -> String {
 }
 
 fn get_html_attr(tag: &str, attr_name: &str) -> Option<String> {
-    let pattern = format!(
-        r#"(?i)(?:^|\s){}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#,
-        regex::escape(attr_name)
-    );
-    let re = Regex::new(&pattern).ok()?;
+    static ATTR_CACHE: OnceLock<Mutex<HashMap<String, Option<Regex>>>> = OnceLock::new();
+    let key = attr_name.to_lowercase();
+    let re = {
+        let mut cache = ATTR_CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap();
+        cache
+            .entry(key)
+            .or_insert_with(|| {
+                let pattern = format!(
+                    r#"(?i)(?:^|\s){}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#,
+                    regex::escape(attr_name)
+                );
+                Regex::new(&pattern).ok()
+            })
+            .clone()?
+    };
     let caps = re.captures(tag)?;
     let raw = caps
         .get(1)

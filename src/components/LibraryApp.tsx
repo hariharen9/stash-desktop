@@ -34,7 +34,6 @@ import {
   collectSources,
   collectTags,
   countForFilter,
-  filterClips,
   type SortMode,
 } from "../lib/search";
 import {
@@ -44,7 +43,7 @@ import {
   type ViewFilter,
   type Workspace,
 } from "../lib/types";
-import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { useClipPage, useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
 import { DetailSheet } from "./DetailSheet";
 import { HelpSheet } from "./HelpSheet";
@@ -85,7 +84,7 @@ function groupClips(
 }
 
 export function LibraryApp() {
-  const { clips, snippets, workspaces, loading } = useStashData();
+  const { clips, snippets, workspaces } = useStashData();
   const { settings, update: updateSettings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
   const vault = useVault();
@@ -113,9 +112,24 @@ export function LibraryApp() {
     tab: "import" | "export";
   }>({ open: false, tab: "import" });
 
-  const filteredClips = useMemo(
-    () => filterClips(clips, { filter, tag, source, workspace, query, sort }),
-    [clips, filter, tag, source, workspace, query, sort],
+  const {
+    items: filteredClips,
+    total: filteredTotal,
+    hasMore,
+    loading,
+    loadingMore,
+    loadMore,
+  } = useClipPage(
+    {
+      filter,
+      tag: tag ?? undefined,
+      source: source ?? undefined,
+      workspace: workspace ?? undefined,
+      query,
+      sort,
+    },
+    200,
+    specialView === null,
   );
 
   const workspaceNames = useMemo(() => {
@@ -153,8 +167,13 @@ export function LibraryApp() {
   const tagCounts = useMemo(() => collectTags(clips), [clips]);
   const sourceCounts = useMemo(() => collectSources(clips), [clips]);
   const detailClip = useMemo(
-    () => (detailId ? clips.find((c) => c.id === detailId) ?? null : null),
-    [clips, detailId],
+    () =>
+      detailId
+        ? filteredClips.find((c) => c.id === detailId) ??
+          clips.find((c) => c.id === detailId) ??
+          null
+        : null,
+    [filteredClips, clips, detailId],
   );
 
   useEffect(() => {
@@ -549,7 +568,7 @@ export function LibraryApp() {
                       activeFilterLabel
                     )}
                   </h1>
-                  <span className="count-badge">{filteredClips.length}</span>
+                  <span className="count-badge">{filteredTotal}</span>
                   {activeWorkspaceName && (
                     <button
                       type="button"
@@ -668,6 +687,20 @@ export function LibraryApp() {
                       </div>
                     </section>
                   ))}
+                </div>
+              )}
+              {hasMore && !loading && (
+                <div className="row" style={{ justifyContent: "center", marginTop: 18 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={loadingMore}
+                    onClick={loadMore}
+                  >
+                    {loadingMore
+                      ? "Loading…"
+                      : `Load more (${filteredClips.length} of ${filteredTotal})`}
+                  </button>
                 </div>
               )}
             </>

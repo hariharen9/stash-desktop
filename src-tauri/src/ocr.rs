@@ -1,15 +1,21 @@
 use crate::db;
 use crate::state::AppState;
 use std::process::Command;
+use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// OCR uses the optional `tesseract` CLI if it is installed on the system.
+/// Availability is cached for the lifetime of the process to avoid spawning
+/// `tesseract --version` on every image capture.
 pub fn available() -> bool {
-    Command::new("tesseract")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        Command::new("tesseract")
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    })
 }
 
 pub fn run_ocr(image_path: &str) -> Option<String> {

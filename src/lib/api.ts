@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { filterClips, type SortMode } from "./search";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl as tauriOpenUrl } from "@tauri-apps/plugin-opener";
@@ -12,6 +13,8 @@ import {
 import {
   DEFAULT_SETTINGS,
   type Clip,
+  type ClipListQuery,
+  type ClipPage,
   type ClipPatch,
   type ImportItem,
   type ImportResult,
@@ -21,6 +24,7 @@ import {
   type VaultItem,
   type VaultItemPatch,
   type VaultStatus,
+  type ViewFilter,
   type Workspace,
 } from "./types";
 
@@ -440,6 +444,28 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       return db.clips.map((c) =>
         c.thumbData ? { ...c, thumbData: undefined } : c,
       ) as unknown as T;
+    }
+    case "list_clips_paged": {
+      const q = (args.query as ClipListQuery) ?? {};
+      const limit = Math.max(1, Math.min(5000, q.limit ?? 200));
+      const offset = Math.max(0, q.offset ?? 0);
+      const filtered = filterClips(db.clips, {
+        filter: (q.filter as ViewFilter) ?? "all",
+        tag: q.tag ?? null,
+        source: q.source ?? null,
+        workspace: q.workspace ?? null,
+        query: q.query ?? "",
+        sort: (q.sort as SortMode) ?? "recent",
+      });
+      const items = filtered
+        .slice(offset, offset + limit)
+        .map((c) => (c.thumbData ? { ...c, thumbData: undefined } : c));
+      const page: ClipPage = {
+        items,
+        total: filtered.length,
+        hasMore: offset + items.length < filtered.length,
+      };
+      return page as unknown as T;
     }
     case "get_clip_thumbnail": {
       const c = db.clips.find((x) => x.id === args.id);
@@ -1000,6 +1026,10 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       emitVaultMock();
       return item as unknown as T;
     }
+    case "vault_get_item_image": {
+      const item = db.vault.items.find((i) => i.id === args.id);
+      return (item?.thumbData ?? null) as unknown as T;
+    }
     case "vault_paste_item": {
       if (!mockVaultUnlocked) throw new Error("Vault is locked — unlock it first");
       const item = db.vault.items.find((i) => i.id === args.id);
@@ -1112,6 +1142,9 @@ export const api = {
   },
   clearHistory(): Promise<void> {
     return call<void>("clear_history");
+  },
+  listClipsPaged(query: ClipListQuery): Promise<ClipPage> {
+    return call<ClipPage>("list_clips_paged", { query });
   },
   getClipImage(id: string): Promise<string | null> {
     return call<string | null>("get_clip_image", { id });
@@ -1260,6 +1293,9 @@ export const api = {
   },
   vaultMoveClip(clipId: string): Promise<VaultItem> {
     return call<VaultItem>("vault_move_clip", { clipId });
+  },
+  vaultGetItemImage(id: string): Promise<string | null> {
+    return call<string | null>("vault_get_item_image", { id });
   },
   vaultPasteItem(id: string, plain = false, auto = true): Promise<void> {
     return call<void>("vault_paste_item", { id, plain, auto });

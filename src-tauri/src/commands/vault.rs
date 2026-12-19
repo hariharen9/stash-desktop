@@ -209,11 +209,20 @@ pub fn vault_create_item(
     let mut dek = current_vault_dek(&state)?;
     let payload = vault::new_text_payload(text, kind, title, tags, note);
     let (ciphertext, iv) = vault::encrypt_payload(&dek, &payload)?;
+    let (meta_ct, meta_iv) = vault::encrypt_meta_payload(&dek, &payload)?;
     dek.zeroize();
     let now = db::now_ms();
     let item = {
         let conn = state.db.lock().unwrap();
-        let id = vault::insert_vault_item(&conn, &ciphertext, &iv, false, now)?;
+        let id = vault::insert_vault_item(
+            &conn,
+            &ciphertext,
+            &iv,
+            Some(&meta_ct),
+            Some(&meta_iv),
+            false,
+            now,
+        )?;
         let row = vault::get_vault_item_row(&conn, &id)?
             .ok_or_else(|| "Vault item missing after insert".to_string())?;
         vault::payload_to_item(&row, payload)
@@ -267,13 +276,21 @@ pub fn vault_update_item(
         payload.sensitive = sensitive;
     }
     let (ciphertext, iv) = vault::encrypt_payload(&dek, &payload)?;
+    let (meta_ct, meta_iv) = vault::encrypt_meta_payload(&dek, &payload)?;
     dek.zeroize();
     let item = {
         let conn = state.db.lock().unwrap();
-        vault::update_vault_item_cipher(&conn, &id, &ciphertext, &iv)?;
+        vault::update_vault_item_cipher(
+            &conn,
+            &id,
+            &ciphertext,
+            &iv,
+            Some(&meta_ct),
+            Some(&meta_iv),
+        )?;
         let updated_row = vault::get_vault_item_row(&conn, &id)?
             .ok_or_else(|| "Vault item not found".to_string())?;
-        vault::payload_to_item(&updated_row, payload)
+        vault::payload_to_item(&updated_row, vault::make_meta_payload(&payload))
     };
     touch_vault(&state);
     emit_vault_changed(&app);
@@ -368,14 +385,23 @@ pub fn vault_move_clip(
     };
     let payload = vault::payload_from_clip(&clip, image_base64);
     let (ciphertext, iv) = vault::encrypt_payload(&dek, &payload)?;
+    let (meta_ct, meta_iv) = vault::encrypt_meta_payload(&dek, &payload)?;
     dek.zeroize();
     let (item, blob_path) = {
         let conn = state.db.lock().unwrap();
-        let id = vault::insert_vault_item(&conn, &ciphertext, &iv, clip.pinned, clip.created_at)?;
+        let id = vault::insert_vault_item(
+            &conn,
+            &ciphertext,
+            &iv,
+            Some(&meta_ct),
+            Some(&meta_iv),
+            clip.pinned,
+            clip.created_at,
+        )?;
         let row = vault::get_vault_item_row(&conn, &id)?
             .ok_or_else(|| "Vault item missing after move".to_string())?;
         let blob = db::purge_clip(&conn, &clip_id)?;
-        (vault::payload_to_item(&row, payload), blob)
+        (vault::payload_to_item(&row, vault::make_meta_payload(&payload)), blob)
     };
     if let Some(b) = blob_path {
         remove_blob_if_unreferenced(&state, &b);
@@ -384,6 +410,24 @@ pub fn vault_move_clip(
     emit_changed(&app);
     emit_vault_changed(&app);
     Ok(item)
+}
+
+#[tauri::command]
+pub fn vault_get_item_image(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, String> {
+    let mut dek = current_vault_dek(&state)?;
+    let row = {
+        let conn = state.db.lock().unwrap();
+        vault::get_vault_item_row(&conn, &id)?.ok_or_else(|| "Vault item not found".to_string())?
+    };
+    let payload = vault::decrypt_payload(&dek, &row.ciphertext, &row.iv)?;
+    dek.zeroize();
+    touch_vault(&state);
+    Ok(payload
+        .image_base64
+        .map(|b64| format!("data:image/png;base64,{b64}")))
 }
 
 #[tauri::command]

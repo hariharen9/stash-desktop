@@ -69,6 +69,8 @@ pub struct VaultItemRow {
     pub id: String,
     pub ciphertext: String,
     pub iv: String,
+    pub meta_ciphertext: Option<String>,
+    pub meta_iv: Option<String>,
     pub pinned: bool,
     pub trashed_at: Option<i64>,
     pub created_at: i64,
@@ -197,6 +199,31 @@ pub fn encrypt_payload(dek: &[u8], payload: &VaultPayload) -> Result<(String, St
     let json = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
     let (ct, iv) = encrypt_aes(dek, &json)?;
     Ok((STANDARD.encode(ct), STANDARD.encode(iv)))
+}
+
+/// Build a lightweight metadata payload suitable for encrypted list views.
+/// Full-resolution image bytes are replaced with a compact 320px PNG thumbnail
+/// so `vault_list_items` never decrypts or transfers multi-MB image blobs.
+pub fn make_meta_payload(payload: &VaultPayload) -> VaultPayload {
+    let mut meta = payload.clone();
+    if let Some(b64) = &payload.image_base64 {
+        let thumb_b64 = STANDARD
+            .decode(b64)
+            .ok()
+            .and_then(|bytes| image::load_from_memory(&bytes).ok())
+            .and_then(|img| crate::watcher::thumbnail_data_url(&img.to_rgba8()))
+            .and_then(|url| url.strip_prefix("data:image/png;base64,").map(String::from));
+        meta.image_base64 = thumb_b64;
+    }
+    meta
+}
+
+pub fn encrypt_meta_payload(
+    dek: &[u8],
+    payload: &VaultPayload,
+) -> Result<(String, String), String> {
+    let meta = make_meta_payload(payload);
+    encrypt_payload(dek, &meta)
 }
 
 pub fn decrypt_payload(dek: &[u8], ciphertext: &str, iv: &str) -> Result<VaultPayload, String> {
@@ -398,17 +425,21 @@ pub fn insert_vault_item(
     conn: &Connection,
     ciphertext: &str,
     iv: &str,
+    meta_ciphertext: Option<&str>,
+    meta_iv: Option<&str>,
     pinned: bool,
     created_at: i64,
 ) -> Result<String, String> {
     let id = Uuid::new_v4().to_string();
     let now = db::now_ms();
     conn.execute(
-        "INSERT INTO vault_items (id, ciphertext, iv, pinned, trashed_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)",
+        "INSERT INTO vault_items (id, ciphertext, iv, meta_ciphertext, meta_iv, pinned, trashed_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)",
         params![
             id,
             ciphertext,
             iv,
+            meta_ciphertext,
+            meta_iv,
             if pinned { 1 } else { 0 },
             created_at,
             now,
@@ -423,17 +454,19 @@ fn row_to_vault_item_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemRow
         id: r.get(0)?,
         ciphertext: r.get(1)?,
         iv: r.get(2)?,
-        pinned: r.get::<_, i64>(3)? != 0,
-        trashed_at: r.get(4)?,
-        created_at: r.get(5)?,
-        updated_at: r.get(6)?,
+        meta_ciphertext: r.get(3)?,
+        meta_iv: r.get(4)?,
+        pinned: r.get::<_, i64>(5)? != 0,
+        trashed_at: r.get(6)?,
+        created_at: r.get(7)?,
+        updated_at: r.get(8)?,
     })
 }
 
 pub fn list_vault_rows(conn: &Connection) -> Result<Vec<VaultItemRow>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, ciphertext, iv, pinned, trashed_at, created_at, updated_at FROM vault_items ORDER BY pinned DESC, updated_at DESC",
+            "SELECT id, ciphertext, iv, meta_ciphertext, meta_iv, pinned, trashed_at, created_at, updated_at FROM vault_items ORDER BY pinned DESC, updated_at DESC",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
@@ -448,7 +481,7 @@ pub fn list_vault_rows(conn: &Connection) -> Result<Vec<VaultItemRow>, String> {
 
 pub fn get_vault_item_row(conn: &Connection, id: &str) -> Result<Option<VaultItemRow>, String> {
     conn.query_row(
-        "SELECT id, ciphertext, iv, pinned, trashed_at, created_at, updated_at FROM vault_items WHERE id = ?1",
+        "SELECT id, ciphertext, iv, meta_ciphertext, meta_iv, pinned, trashed_at, created_at, updated_at FROM vault_items WHERE id = ?1",
         params![id],
         row_to_vault_item_row,
     )
@@ -461,10 +494,12 @@ pub fn update_vault_item_cipher(
     id: &str,
     ciphertext: &str,
     iv: &str,
+    meta_ciphertext: Option<&str>,
+    meta_iv: Option<&str>,
 ) -> Result<(), String> {
     conn.execute(
-        "UPDATE vault_items SET ciphertext = ?1, iv = ?2, updated_at = ?3 WHERE id = ?4",
-        params![ciphertext, iv, db::now_ms(), id],
+        "UPDATE vault_items SET ciphertext = ?1, iv = ?2, meta_ciphertext = ?3, meta_iv = ?4, updated_at = ?5 WHERE id = ?6",
+        params![ciphertext, iv, meta_ciphertext, meta_iv, db::now_ms(), id],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -526,7 +561,12 @@ pub fn decrypt_all_rows(conn: &Connection, dek: &[u8]) -> Result<Vec<VaultItem>,
     let rows = list_vault_rows(conn)?;
     let mut out = Vec::new();
     for row in rows {
-        if let Ok(payload) = decrypt_payload(dek, &row.ciphertext, &row.iv) {
+        let payload = if let (Some(mct), Some(miv)) = (&row.meta_ciphertext, &row.meta_iv) {
+            decrypt_payload(dek, mct, miv)
+        } else {
+            decrypt_payload(dek, &row.ciphertext, &row.iv).map(|p| make_meta_payload(&p))
+        };
+        if let Ok(payload) = payload {
             out.push(payload_to_item(&row, payload));
         }
     }
@@ -638,7 +678,7 @@ mod tests {
             ..Default::default()
         };
         let (ct, iv) = encrypt_payload(&dek, &payload).unwrap();
-        let id = insert_vault_item(&conn, &ct, &iv, false, db::now_ms()).unwrap();
+        let id = insert_vault_item(&conn, &ct, &iv, Some(&ct), Some(&iv), false, db::now_ms()).unwrap();
         assert_eq!(vault_counts(&conn), (1, 0));
         let items = decrypt_all_rows(&conn, &dek).unwrap();
         assert_eq!(items.len(), 1);

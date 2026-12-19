@@ -16,7 +16,6 @@ import {
   onSnipSaved,
 } from "../lib/api";
 import { cleanTag, effectiveKind } from "../lib/detect";
-import { filterClips } from "../lib/search";
 import {
   orderTransformsForTarget,
   prefersPlainText,
@@ -24,7 +23,7 @@ import {
 import { expandSnippet } from "../lib/snippet";
 import { runTransform, suggestedTransforms, TRANSFORMS } from "../lib/transform";
 import type { Clip, TargetApp, ViewFilter } from "../lib/types";
-import { useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { useClipPage, useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
 import { FilterIcon } from "./icons";
 import { PanelHeader } from "./panel/PanelHeader";
@@ -87,14 +86,17 @@ export function QuickPanel({
 
   const isSnippetsMode = filter === "snippets";
 
-  const filteredClips = useMemo(
-    () =>
-      filterClips(clips, {
-        filter: isSnippetsMode ? "all" : filter,
-        query: isSnippetsMode ? "" : query,
-        sort: "recent",
-      }),
-    [clips, filter, query, isSnippetsMode],
+  const {
+    items: filteredClips,
+    loading: clipsLoading,
+  } = useClipPage(
+    {
+      filter: isSnippetsMode ? "all" : filter,
+      query: isSnippetsMode ? "" : query,
+      sort: "recent",
+    },
+    150,
+    active && !isSnippetsMode,
   );
 
   const filteredSnippets = useMemo(() => {
@@ -635,7 +637,7 @@ export function QuickPanel({
 
           <div className="panel-body">
             <div className="panel-list" ref={listRef}>
-              {loading ? (
+              {loading || (!isSnippetsMode && clipsLoading) ? (
                 <div className="panel-loading">
                   <div className="skel" />
                   <div className="skel" />

@@ -299,6 +299,14 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         settings.auto_tag_enabled,
                     );
                     let is_link = kind == "link";
+                    let content_hash = if is_link {
+                        format!(
+                            "txt:{}",
+                            sha256_hex(platform::normalize_url_for_hash(&text).as_bytes())
+                        )
+                    } else {
+                        hash.clone()
+                    };
                     let new = NewClip {
                         kind,
                         size_bytes: text.len() as i64,
@@ -320,7 +328,7 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         tags: auto_tags,
                         sensitive,
                         loading: is_link,
-                        content_hash: hash.clone(),
+                        content_hash,
                     };
                     let result = {
                         let conn = state.db.lock().unwrap();

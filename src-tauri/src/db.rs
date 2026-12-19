@@ -1,4 +1,4 @@
-use crate::models::{Clip, ClipPatch, ImportItem, Settings, Snippet, Workspace};
+use crate::models::{Clip, ClipListQuery, ClipPage, ClipPatch, ImportItem, Settings, Snippet, Workspace};
 use chrono::Utc;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
@@ -222,6 +222,8 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
     ensure_column(&conn, "clips", "is_seed", "INTEGER NOT NULL DEFAULT 0");
     ensure_column(&conn, "snippets", "is_seed", "INTEGER NOT NULL DEFAULT 0");
     ensure_column(&conn, "workspaces", "is_seed", "INTEGER NOT NULL DEFAULT 0");
+    ensure_column(&conn, "vault_items", "meta_ciphertext", "TEXT");
+    ensure_column(&conn, "vault_items", "meta_iv", "TEXT");
 
     // One-time idempotent migration for renamed legacy statuses.
     let _ = conn.execute_batch(
@@ -432,15 +434,15 @@ pub fn get_clip(conn: &Connection, id: &str) -> Result<Option<Clip>, String> {
     .map_err(|e| e.to_string())
 }
 
-pub fn list_clips(
-    conn: &Connection,
+fn build_clip_filter_sql(
     filter: Option<&str>,
     tag: Option<&str>,
-    query: Option<&str>,
-) -> Result<Vec<Clip>, String> {
+    source: Option<&str>,
+    workspace: Option<&str>,
+    now: i64,
+) -> (Vec<String>, Vec<SqlValue>) {
     let mut conds: Vec<String> = Vec::new();
     let mut vals: Vec<SqlValue> = Vec::new();
-    let now = now_ms();
 
     // No filter means "everything" (including archived and trashed clips) so the
     // UI can show Trash/Archived views from the full local dataset.
@@ -464,6 +466,17 @@ pub fn list_clips(
                         conds.push("snoozed_until > ?".into());
                         vals.push(SqlValue::Integer(now));
                     }
+                    "resurface" => {
+                        let two_days_ago = now - 2 * 86_400_000;
+                        conds.push("saved = 1".into());
+                        conds.push("pinned = 0".into());
+                        conds.push(
+                            "((snoozed_until IS NOT NULL AND snoozed_until <= ?) OR last_used_at <= ?)"
+                                .into(),
+                        );
+                        vals.push(SqlValue::Integer(now));
+                        vals.push(SqlValue::Integer(two_days_ago));
+                    }
                     "link" | "image" | "code" | "color" | "text" | "table" | "files" => {
                         conds.push("kind = ?".into());
                         vals.push(SqlValue::Text(filter.to_string()));
@@ -475,12 +488,46 @@ pub fn list_clips(
     }
 
     if let Some(t) = tag.filter(|t| !t.is_empty()) {
-        conds.push("tags LIKE ?".into());
-        vals.push(SqlValue::Text(format!("%\"{}\"%", t.replace('"', ""))));
+        // Exact JSON array element match instead of substring LIKE.
+        conds.push("EXISTS (SELECT 1 FROM json_each(clips.tags) WHERE json_each.value = ?)".into());
+        vals.push(SqlValue::Text(t.to_string()));
     }
 
-    let q = query.unwrap_or("").trim();
-    let order = "ORDER BY pinned DESC, last_used_at DESC LIMIT 1000";
+    if let Some(src) = source.filter(|s| !s.is_empty()) {
+        conds.push("LOWER(COALESCE(source_app, '')) = LOWER(?)".into());
+        vals.push(SqlValue::Text(src.to_string()));
+    }
+
+    if let Some(ws) = workspace.filter(|w| !w.is_empty()) {
+        conds.push("workspace_id = ?".into());
+        vals.push(SqlValue::Text(ws.to_string()));
+    }
+
+    (conds, vals)
+}
+
+fn clip_order_sql(sort: Option<&str>) -> &'static str {
+    match sort.unwrap_or("recent") {
+        "oldest" => "ORDER BY pinned DESC, created_at ASC",
+        "used" => "ORDER BY pinned DESC, use_count DESC, last_used_at DESC",
+        "az" => "ORDER BY pinned DESC, LOWER(COALESCE(NULLIF(title, ''), text)) ASC",
+        _ => "ORDER BY pinned DESC, last_used_at DESC",
+    }
+}
+
+pub fn list_clips_paged(conn: &Connection, req: &ClipListQuery) -> Result<ClipPage, String> {
+    let now = now_ms();
+    let (mut conds, mut vals) = build_clip_filter_sql(
+        req.filter.as_deref(),
+        req.tag.as_deref(),
+        req.source.as_deref(),
+        req.workspace.as_deref(),
+        now,
+    );
+    let q = req.query.as_deref().unwrap_or("").trim();
+    let order = clip_order_sql(req.sort.as_deref());
+    let limit = req.limit.unwrap_or(200).clamp(1, 5000);
+    let offset = req.offset.unwrap_or(0).max(0);
 
     if !q.is_empty() {
         let fts_query = q
@@ -492,27 +539,39 @@ pub fn list_clips(
         fts_conds.push("id IN (SELECT id FROM clips_fts WHERE clips_fts MATCH ?)".into());
         let mut fts_vals = vals.clone();
         fts_vals.push(SqlValue::Text(fts_query));
-        let sql = format!(
-            "SELECT {CLIP_LIST_COLS} FROM clips WHERE {} {}",
-            fts_conds.join(" AND "),
-            order
-        );
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let rows = stmt.query_map(params_from_iter(fts_vals.iter()), row_to_clip);
-        if let Ok(iter) = rows {
-            let mut out = Vec::new();
-            let mut failed = false;
-            for r in iter {
-                match r {
-                    Ok(c) => out.push(c),
-                    Err(_) => {
-                        failed = true;
-                        break;
+        let where_clause = format!("WHERE {}", fts_conds.join(" AND "));
+        let count_sql = format!("SELECT COUNT(*) FROM clips {where_clause}");
+        if let Ok(total) = conn.query_row(&count_sql, params_from_iter(fts_vals.iter()), |r| {
+            r.get::<_, i64>(0)
+        }) {
+            let mut page_vals = fts_vals;
+            page_vals.push(SqlValue::Integer(limit));
+            page_vals.push(SqlValue::Integer(offset));
+            let sql = format!(
+                "SELECT {CLIP_LIST_COLS} FROM clips {where_clause} {order} LIMIT ? OFFSET ?"
+            );
+            if let Ok(mut stmt) = conn.prepare(&sql) {
+                if let Ok(rows) = stmt.query_map(params_from_iter(page_vals.iter()), row_to_clip) {
+                    let mut items = Vec::new();
+                    let mut failed = false;
+                    for r in rows {
+                        match r {
+                            Ok(c) => items.push(c),
+                            Err(_) => {
+                                failed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !failed {
+                        let has_more = offset + (items.len() as i64) < total;
+                        return Ok(ClipPage {
+                            items,
+                            total,
+                            has_more,
+                        });
                     }
                 }
-            }
-            if !failed {
-                return Ok(out);
             }
         }
         // Fallback: LIKE search
@@ -527,16 +586,47 @@ pub fn list_clips(
     } else {
         format!("WHERE {}", conds.join(" AND "))
     };
-    let sql = format!("SELECT {CLIP_LIST_COLS} FROM clips {where_clause} {order}");
+    let count_sql = format!("SELECT COUNT(*) FROM clips {where_clause}");
+    let total: i64 = conn
+        .query_row(&count_sql, params_from_iter(vals.iter()), |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    vals.push(SqlValue::Integer(limit));
+    vals.push(SqlValue::Integer(offset));
+    let sql = format!("SELECT {CLIP_LIST_COLS} FROM clips {where_clause} {order} LIMIT ? OFFSET ?");
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params_from_iter(vals.iter()), row_to_clip)
         .map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
+    let mut items = Vec::new();
     for r in rows {
-        out.push(r.map_err(|e| e.to_string())?);
+        items.push(r.map_err(|e| e.to_string())?);
     }
-    Ok(out)
+    let has_more = offset + (items.len() as i64) < total;
+    Ok(ClipPage {
+        items,
+        total,
+        has_more,
+    })
+}
+
+pub fn list_clips(
+    conn: &Connection,
+    filter: Option<&str>,
+    tag: Option<&str>,
+    query: Option<&str>,
+) -> Result<Vec<Clip>, String> {
+    let page = list_clips_paged(
+        conn,
+        &ClipListQuery {
+            filter: filter.map(String::from),
+            tag: tag.map(String::from),
+            query: query.map(String::from),
+            limit: Some(5000),
+            offset: Some(0),
+            ..Default::default()
+        },
+    )?;
+    Ok(page.items)
 }
 
 pub fn clean_tags(tags: Vec<String>) -> Vec<String> {
@@ -1881,5 +1971,61 @@ mod tests {
         let out2 = bulk_import(&conn, &items, true, false).unwrap();
         assert_eq!(out2.imported, 1);
         assert_eq!(out2.skipped, 1);
+    }
+
+    #[test]
+    fn paged_fts5_and_exact_json_tag_matching() {
+        let conn = memory_db();
+        for i in 0..5 {
+            let mut c = sample(&format!("alpha item {i}"), "text", &format!("h-alpha-{i}"));
+            c.tags = vec![if i == 0 { "dev".into() } else { "development".into() }];
+            insert_or_bump_clip(&conn, c).unwrap();
+        }
+        // json_each must match exact tag "dev", not substring "development".
+        let page = list_clips_paged(
+            &conn,
+            &ClipListQuery {
+                filter: Some("all".into()),
+                tag: Some("dev".into()),
+                limit: Some(10),
+                offset: Some(0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.items.len(), 1);
+        assert!(!page.has_more);
+
+        // Pagination + total count across FTS5 query.
+        let p1 = list_clips_paged(
+            &conn,
+            &ClipListQuery {
+                filter: Some("all".into()),
+                query: Some("alpha".into()),
+                limit: Some(2),
+                offset: Some(0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(p1.total, 5);
+        assert_eq!(p1.items.len(), 2);
+        assert!(p1.has_more);
+
+        let p2 = list_clips_paged(
+            &conn,
+            &ClipListQuery {
+                filter: Some("all".into()),
+                query: Some("alpha".into()),
+                limit: Some(2),
+                offset: Some(4),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(p2.total, 5);
+        assert_eq!(p2.items.len(), 1);
+        assert!(!p2.has_more);
     }
 }

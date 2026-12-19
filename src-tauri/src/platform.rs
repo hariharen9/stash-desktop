@@ -65,6 +65,39 @@ pub fn hostname_of_url(raw: &str) -> Option<String> {
     }
 }
 
+/// Normalize a URL strictly for deduplication hashing: strips common tracking
+/// query parameters (`utm_*`, `fbclid`, `gclid`, etc.), sorts remaining query
+/// parameters, and normalizes scheme/host casing.
+pub fn normalize_url_for_hash(raw: &str) -> String {
+    const TRACKING_PARAMS: &[&str] = &[
+        "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "ref", "ref_src",
+        "igshid", "yclid", "_hsenc", "_hsmi", "si", "spm",
+    ];
+    let trimmed = raw.trim();
+    let Ok(mut parsed) = url::Url::parse(trimmed) else {
+        return trimmed.to_string();
+    };
+    let mut kept: Vec<(String, String)> = parsed
+        .query_pairs()
+        .filter(|(k, _)| {
+            let lower = k.to_lowercase();
+            !lower.starts_with("utm_") && !TRACKING_PARAMS.contains(&lower.as_str())
+        })
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    kept.sort();
+    if kept.is_empty() {
+        parsed.set_query(None);
+    } else {
+        let mut ser = parsed.query_pairs_mut();
+        ser.clear();
+        for (k, v) in kept {
+            ser.append_pair(&k, &v);
+        }
+    }
+    parsed.to_string()
+}
+
 pub fn detect_kind(text: &str) -> String {
     let t = text.trim();
     if t.is_empty() {
@@ -481,5 +514,19 @@ mod tests {
         assert!(is_sensitive("password=supersecret"));
         assert!(is_sensitive("-----BEGIN PRIVATE KEY-----"));
         assert!(!is_sensitive("just a normal note"));
+    }
+
+    #[test]
+    fn normalizes_urls_for_dedupe_hash() {
+        let a = normalize_url_for_hash(
+            "https://Example.com/article?utm_source=twitter&utm_medium=social&id=42&fbclid=abc123",
+        );
+        let b = normalize_url_for_hash("https://example.com/article?id=42&gclid=xyz");
+        assert_eq!(a, b);
+        assert_eq!(a, "https://example.com/article?id=42");
+
+        let c = normalize_url_for_hash("https://example.com/post?b=2&a=1&utm_campaign=launch");
+        let d = normalize_url_for_hash("https://example.com/post?a=1&b=2");
+        assert_eq!(c, d);
     }
 }

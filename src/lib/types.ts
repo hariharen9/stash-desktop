@@ -40,6 +40,23 @@ export interface Clip {
   isSeed?: boolean;
 }
 
+export interface ClipPage {
+  items: Clip[];
+  total: number;
+  hasMore: boolean;
+}
+
+export interface ClipListQuery {
+  filter?: string;
+  tag?: string;
+  source?: string;
+  workspace?: string;
+  query?: string;
+  sort?: "recent" | "oldest" | "used" | "az";
+  limit?: number;
+  offset?: number;
+}
+
 export interface ClipPatch {
   title?: string;
   text?: string;

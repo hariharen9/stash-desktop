@@ -365,6 +365,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::clips::list_clips,
+            commands::clips::list_clips_paged,
             commands::clips::get_clip,
             commands::clips::create_clip,
             commands::clips::update_clip,
@@ -414,6 +415,7 @@ pub fn run() {
             commands::vault::vault_purge,
             commands::vault::vault_empty_trash,
             commands::vault::vault_move_clip,
+            commands::vault::vault_get_item_image,
             commands::vault::vault_paste_item,
             commands::vault::open_vault_in_main,
             commands::settings::get_settings,

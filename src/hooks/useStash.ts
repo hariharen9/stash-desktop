@@ -4,6 +4,7 @@ import { isLightHex } from "../lib/format";
 import {
   DEFAULT_SETTINGS,
   type Clip,
+  type ClipListQuery,
   type Settings,
   type Snippet,
   type Workspace,
@@ -114,6 +115,102 @@ export function useStashData(enabled = true) {
   }, [enabled, reload, reloadClips, reloadMeta]);
 
   return { clips, snippets, workspaces, loading: enabled && loading, reload };
+}
+
+export function useClipPage(
+  query: ClipListQuery,
+  pageSize = 200,
+  enabled = true,
+) {
+  const [items, setItems] = useState<Clip[]>([]);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestIdRef = useRef(0);
+  const debounceRef = useRef<number | null>(null);
+  const offsetRef = useRef(0);
+
+  const key = JSON.stringify({
+    filter: query.filter ?? "all",
+    tag: query.tag ?? null,
+    source: query.source ?? null,
+    workspace: query.workspace ?? null,
+    query: query.query ?? "",
+    sort: query.sort ?? "recent",
+    pageSize,
+  });
+
+  const fetchPage = useCallback(
+    async (offset: number, append: boolean) => {
+      const reqId = ++requestIdRef.current;
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      try {
+        const res = await api.listClipsPaged({
+          ...query,
+          limit: pageSize,
+          offset,
+        });
+        if (reqId !== requestIdRef.current) return;
+        setItems((prev) => (append ? [...prev, ...res.items] : res.items));
+        setTotal(res.total);
+        setHasMore(res.hasMore);
+        offsetRef.current = offset + res.items.length;
+      } catch (err) {
+        console.error("Failed to load clip page", err);
+      } finally {
+        if (reqId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+    offsetRef.current = 0;
+    const delay = query.query?.trim() ? 120 : 0;
+    const timer = window.setTimeout(() => {
+      void fetchPage(0, false);
+    }, delay);
+
+    const offClips = onClipsChanged(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = null;
+        void fetchPage(0, false);
+      }, 150);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      offClips();
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+    };
+  }, [enabled, fetchPage, key, query.query]);
+
+  const loadMore = useCallback(() => {
+    if (loadingMore || !hasMore) return;
+    void fetchPage(offsetRef.current, true);
+  }, [fetchPage, hasMore, loadingMore]);
+
+  return {
+    items,
+    total,
+    hasMore,
+    loading: enabled && loading,
+    loadingMore,
+    loadMore,
+  };
 }
 
 export function useStashSettings() {

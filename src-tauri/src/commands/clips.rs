@@ -4,7 +4,7 @@ use super::{
 };
 use crate::db;
 use crate::metadata;
-use crate::models::{Clip, ClipPatch, TargetApp};
+use crate::models::{Clip, ClipListQuery, ClipPage, ClipPatch, TargetApp};
 use crate::ocr;
 use crate::platform;
 use crate::state::AppState;
@@ -23,6 +23,15 @@ pub fn list_clips(
 ) -> Result<Vec<Clip>, String> {
     let conn = state.db.lock().unwrap();
     db::list_clips(&conn, filter.as_deref(), tag.as_deref(), query.as_deref())
+}
+
+#[tauri::command]
+pub fn list_clips_paged(
+    state: State<'_, AppState>,
+    query: ClipListQuery,
+) -> Result<ClipPage, String> {
+    let conn = state.db.lock().unwrap();
+    db::list_clips_paged(&conn, &query)
 }
 
 #[tauri::command]
@@ -67,7 +76,12 @@ pub fn create_clip(
         merged
     };
     let is_link = kind == "link";
-    let hash = format!("txt:{}", watcher::sha256_hex(text.as_bytes()));
+    let hash_basis = if is_link {
+        platform::normalize_url_for_hash(&text)
+    } else {
+        text.clone()
+    };
+    let hash = format!("txt:{}", watcher::sha256_hex(hash_basis.as_bytes()));
     let new = db::NewClip {
         kind,
         size_bytes: text.len() as i64,
