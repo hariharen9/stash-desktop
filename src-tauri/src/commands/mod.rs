@@ -66,9 +66,7 @@ pub(crate) fn maybe_auto_paste(app: &AppHandle, state: &AppState, auto: bool) {
     crate::hide_panel_window(app);
     let previous = { state.previous_target.lock().unwrap().take() };
     if let Some(target) = previous {
-        if let Some(hwnd) = target.hwnd {
-            platform::focus_window(hwnd);
-        }
+        platform::focus_previous_target(target.hwnd, target.app.as_deref());
     }
     std::thread::sleep(Duration::from_millis(150));
     platform::simulate_paste();

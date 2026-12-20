@@ -104,7 +104,8 @@ enum Captured {
 
 fn is_ignored(app: &Option<String>, window: &Option<String>, ignore: &[String]) -> bool {
     if let Some(app_name) = app {
-        if app_name.eq_ignore_ascii_case("stash-desktop") {
+        let lower = app_name.trim().to_lowercase();
+        if lower == "stash-desktop" || lower == "stash desktop" {
             return true;
         }
     }

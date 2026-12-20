@@ -237,8 +237,10 @@ pub fn compute_auto_tags(
     tags
 }
 
-/// Best-effort screen-lock detection. Windows locks show LockApp/LogonUI as the
-/// foreground process; other platforms rely on hidden-window detection in the UI.
+/// Best-effort screen-lock detection:
+/// - Windows: checks foreground process for LockApp/LogonUI.
+/// - macOS: checks `ioreg -n Root -d1` for `CGSSessionScreenIsLocked`.
+/// - Linux/other: relies on hidden-window detection in the UI.
 pub fn is_screen_locked() -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -249,7 +251,23 @@ pub fn is_screen_locked() -> bool {
         }
         false
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("ioreg")
+            .args(["-n", "Root", "-d1"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| {
+                let text = String::from_utf8_lossy(&o.stdout);
+                text.lines().any(|line| {
+                    line.contains("CGSSessionScreenIsLocked")
+                        && (line.contains("Yes") || line.contains("true"))
+                })
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
         false
     }
@@ -328,21 +346,64 @@ pub fn foreground_hwnd() -> Option<isize> {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn foreground_hwnd() -> Option<isize> {
+    std::process::Command::new("xdotool")
+        .arg("getactivewindow")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .and_then(|s| s.trim().parse::<isize>().ok())
+}
+
+#[cfg(target_os = "macos")]
 pub fn foreground_hwnd() -> Option<isize> {
     None
 }
 
-#[cfg(target_os = "windows")]
-pub fn focus_window(hwnd: isize) -> bool {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
-    unsafe { SetForegroundWindow(hwnd as HWND) != 0 }
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn focus_window(_hwnd: isize) -> bool {
-    false
+/// Restore focus to the previously active target window/app before simulating paste.
+/// - Windows: `SetForegroundWindow(hwnd)`
+/// - macOS: `osascript` activates `app` safely via `argv`
+/// - Linux (X11): `xdotool windowactivate --sync <id>`
+pub fn focus_previous_target(hwnd: Option<isize>, app: Option<&str>) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+        if let Some(h) = hwnd {
+            use windows_sys::Win32::Foundation::HWND;
+            use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+            return unsafe { SetForegroundWindow(h as HWND) != 0 };
+        }
+        false
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = hwnd;
+        let Some(app_name) = app.map(str::trim).filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        let script = r#"on run argv
+  tell application (item 1 of argv) to activate
+end run"#;
+        std::process::Command::new("osascript")
+            .args(["-e", script, app_name])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = app;
+        let Some(id) = hwnd else {
+            return false;
+        };
+        std::process::Command::new("xdotool")
+            .args(["windowactivate", "--sync", &id.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
 }
 
 #[cfg(target_os = "macos")]
