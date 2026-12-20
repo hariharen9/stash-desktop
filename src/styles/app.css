@@ -14,7 +14,7 @@ body {
   margin: 0;
   background-color: var(--bg);
   background-image: radial-gradient(
-    color-mix(in srgb, var(--ink) 16%, transparent) 1px,
+    var(--dot) 1px,
     transparent 1px
   );
   background-size: 22px 22px;
@@ -67,7 +67,7 @@ kbd {
   font-family: var(--mono);
   font-size: 10.5px;
   font-weight: 500;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 4px;
   padding: 0 4px;
   background: var(--card);
@@ -91,7 +91,7 @@ kbd {
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .block { display: block; }
-.err { color: #c92a2a; }
+.err { color: var(--err); }
 
 /* ---------- Controls ---------- */
 
@@ -100,7 +100,7 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   background: var(--card);
   color: var(--ink);
   border-radius: 10px;
@@ -108,14 +108,14 @@ kbd {
   font-weight: 800;
   font-size: 13px;
   cursor: pointer;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
   transition: transform 0.08s, box-shadow 0.08s;
   white-space: nowrap;
   user-select: none;
 }
 .btn:hover:not(:disabled) {
   transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: 4px 4px 0 var(--sh-col);
 }
 .btn:active:not(:disabled) {
   transform: translate(3px, 3px);
@@ -138,7 +138,7 @@ kbd {
   font-size: 11.5px;
   border-width: 2px;
   border-radius: 8px;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
   gap: 4px;
 }
 .btn.tiny:active:not(:disabled) {
@@ -151,18 +151,18 @@ kbd {
   width: 34px;
   height: 34px;
   flex: none;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 9px;
   background: var(--card);
   color: var(--ink);
   cursor: pointer;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
   transition: transform 0.08s, box-shadow 0.08s, background 0.1s;
   padding: 0;
 }
 .icon-btn:hover {
   transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
 }
 .icon-btn:active {
   transform: translate(2px, 2px);
@@ -181,21 +181,21 @@ kbd {
   height: 25px;
   border-width: 2px;
   border-radius: 7px;
-  box-shadow: 1px 1px 0 var(--ink);
+  box-shadow: 1px 1px 0 var(--sh-col);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 999px;
   padding: 3px 10px;
   background: var(--card);
   font-weight: 700;
   font-size: 12px;
   cursor: pointer;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
   transition: transform 0.08s, box-shadow 0.08s;
   color: var(--ink);
 }
@@ -217,7 +217,7 @@ kbd {
 
 .fld {
   width: 100%;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 10px;
   padding: 8px 10px;
   background: var(--card);
@@ -231,7 +231,7 @@ kbd {
 }
 
 .mini-select {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 7px;
   padding: 3px 6px;
   font-size: 11.5px;
@@ -245,10 +245,10 @@ kbd {
   font-weight: 800;
   background: var(--ac);
   color: var(--on);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   padding: 1px 10px;
   border-radius: 10px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
   transform: rotate(-2deg);
   display: inline-block;
   user-select: none;
@@ -265,7 +265,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border: 2px solid #161616;
+  border: 2px solid var(--bd-pill);
   border-radius: 999px;
   padding: 1px 7px;
   font-size: 10px;
@@ -281,7 +281,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 8px;
   font-size: 11px;
@@ -299,7 +299,7 @@ button.tag-pill:hover {
   transform: translateY(-1px);
 }
 .tag-pill.on {
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 .tag-x {
   font-weight: 900;
@@ -315,7 +315,7 @@ button.tag-pill:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 7px;
   font-size: 10.5px;
@@ -351,7 +351,7 @@ button.tag-pill:hover {
   z-index: 400;
   background: var(--ink);
   color: var(--bg);
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 8px 12px;
   font-weight: 700;
@@ -370,7 +370,7 @@ button.tag-pill:hover {
 .toast-action {
   background: var(--ac);
   color: #161616;
-  border: 2px solid #161616;
+  border: 2px solid var(--bd-pill);
   border-radius: 6px;
   padding: 1px 7px;
   font-weight: 800;
@@ -410,7 +410,7 @@ button.tag-pill:hover {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(22, 22, 22, 0.52);
+  background: var(--overlay);
   display: grid;
   place-items: center;
   z-index: 250;
@@ -423,9 +423,9 @@ button.tag-pill:hover {
 }
 .sheet-card {
   background: var(--bg);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 14px;
-  box-shadow: 9px 9px 0 var(--ink);
+  box-shadow: 9px 9px 0 var(--sh-col);
   width: min(560px, 96vw);
   max-height: 90vh;
   display: flex;
@@ -440,7 +440,7 @@ button.tag-pill:hover {
   align-items: center;
   justify-content: space-between;
   padding: 9px 13px;
-  border-bottom: 3px solid var(--ink);
+  border-bottom: 3px solid var(--bd);
   background: var(--card);
 }
 .sheet-title {
@@ -462,14 +462,14 @@ button.tag-pill:hover {
   height: 100vh;
   width: 100%;
   background: var(--bg);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   overflow: hidden;
   position: relative;
 }
 .panel-shell.embedded {
   height: min(660px, 84vh);
   border-radius: 14px;
-  box-shadow: 10px 10px 0 var(--ink);
+  box-shadow: 10px 10px 0 var(--sh-col);
 }
 .panel-drag {
   display: flex;
@@ -477,7 +477,7 @@ button.tag-pill:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 3px solid var(--ink);
+  border-bottom: 3px solid var(--bd);
   background: var(--card);
   user-select: none;
   cursor: grab;
@@ -504,7 +504,7 @@ button.tag-pill:hover {
   gap: 6px;
   margin: 11px 12px 8px;
   padding: 0 10px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--sh);
@@ -540,7 +540,7 @@ button.tag-pill:hover {
   font-size: 11px;
   padding: 2px 8px;
   border-width: 2px;
-  box-shadow: 1.5px 1.5px 0 var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--sh-col);
 }
 
 .panel-body {
@@ -548,12 +548,12 @@ button.tag-pill:hover {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
-  border-top: 3px solid var(--ink);
+  border-top: 3px solid var(--bd);
 }
 
 .panel-list {
   overflow-y: auto;
-  border-right: 3px solid var(--ink);
+  border-right: 3px solid var(--bd);
   padding: 7px;
   display: flex;
   flex-direction: column;
@@ -582,8 +582,8 @@ button.tag-pill:hover {
 }
 .panel-row.active {
   background: var(--card);
-  border-color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
+  border-color: var(--bd);
+  box-shadow: 3px 3px 0 var(--sh-col);
 }
 .panel-row.pinned .panel-row-title::before {
   content: "📌 ";
@@ -626,7 +626,7 @@ button.tag-pill:hover {
   letter-spacing: 1px;
 }
 .row-link-kind {
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 999px;
   padding: 0 5px;
   font-size: 9.5px;
@@ -645,7 +645,7 @@ button.tag-pill:hover {
   width: auto;
   max-width: 96px;
   object-fit: cover;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 6px;
   display: block;
 }
@@ -658,14 +658,14 @@ button.tag-pill:hover {
 .swatch-dot {
   width: 17px;
   height: 17px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 5px;
   display: inline-block;
   flex: none;
 }
 .lang-pill {
   display: inline-block;
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 4px;
   padding: 0 4px;
   font-family: var(--mono);
@@ -694,7 +694,7 @@ button.tag-pill:hover {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border: 1.5px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--bd) 35%, transparent);
   border-radius: 999px;
   padding: 0 6px;
   font-size: 10px;
@@ -712,7 +712,7 @@ button.tag-pill:hover {
 .meta-chip.clickable:hover {
   background: var(--ac);
   color: #161616;
-  border-color: #161616;
+  border-color: var(--bd-pill);
 }
 .meta-tag {
   color: var(--mut);
@@ -744,7 +744,7 @@ button.tag-pill:hover {
   overflow-wrap: anywhere;
 }
 .preview-content {
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px;
   background: var(--card);
@@ -752,7 +752,7 @@ button.tag-pill:hover {
   max-height: 220px;
 }
 .preview-note {
-  border: 2px dashed color-mix(in srgb, var(--ink) 40%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--bd) 40%, transparent);
   border-radius: 8px;
   padding: 6px 8px;
   background: color-mix(in srgb, var(--ac) 16%, var(--card));
@@ -769,7 +769,7 @@ button.tag-pill:hover {
   flex-wrap: wrap;
 }
 .tag-input {
-  border: 2px dashed var(--ink);
+  border: 2px dashed var(--bd);
   border-radius: 999px;
   padding: 1px 7px;
   font-size: 11px;
@@ -810,7 +810,7 @@ button.tag-pill:hover {
 }
 
 .transform-box {
-  border: 2.5px dashed var(--ink);
+  border: 2.5px dashed var(--bd);
   border-radius: 10px;
   padding: 7px 8px;
   background: color-mix(in srgb, var(--ac) 18%, var(--card));
@@ -826,7 +826,7 @@ button.tag-pill:hover {
   font-size: 11px;
   line-height: 1.45;
   background: var(--card);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 7px;
   padding: 6px;
   white-space: pre-wrap;
@@ -834,7 +834,7 @@ button.tag-pill:hover {
 }
 
 .stack-bar {
-  border-top: 3px solid var(--ink);
+  border-top: 3px solid var(--bd);
   background: color-mix(in srgb, var(--ac) 35%, var(--bg));
   padding: 7px 12px;
   display: flex;
@@ -848,7 +848,7 @@ button.tag-pill:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 4px 1px 8px;
   background: var(--card);
@@ -865,7 +865,7 @@ button.tag-pill:hover {
 }
 
 .panel-footer {
-  border-top: 3px solid var(--ink);
+  border-top: 3px solid var(--bd);
   background: var(--card);
   padding: 5px 11px;
   display: flex;
@@ -886,7 +886,7 @@ button.tag-pill:hover {
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: rgba(22, 22, 22, 0.5);
+  background: var(--overlay);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -937,7 +937,7 @@ button.tag-pill:hover {
   width: 16px;
   height: 16px;
   flex: none;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 4px;
   background: var(--card);
   display: inline-grid;
@@ -958,7 +958,7 @@ button.tag-pill:hover {
 .link-card {
   display: flex;
   gap: 9px;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 8px;
   background: var(--card);
@@ -972,7 +972,7 @@ button.tag-pill:hover {
   width: 112px;
   height: 64px;
   object-fit: cover;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 7px;
   flex: none;
 }
@@ -984,7 +984,7 @@ button.tag-pill:hover {
 }
 .link-kind {
   display: inline-block;
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 999px;
   padding: 0 6px;
   font-size: 9.5px;
@@ -1003,7 +1003,7 @@ button.tag-pill:hover {
   font-size: 11px;
 }
 .time-badge {
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 5px;
   padding: 0 4px;
   font-family: var(--mono);
@@ -1017,7 +1017,7 @@ button.tag-pill:hover {
   width: 100%;
   max-height: 280px;
   object-fit: contain;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   background: #fff;
 }
@@ -1027,7 +1027,7 @@ button.tag-pill:hover {
   max-height: 170px;
 }
 .image-placeholder {
-  border: 2px dashed var(--ink);
+  border: 2px dashed var(--bd);
   border-radius: 8px;
   padding: 20px;
   text-align: center;
@@ -1042,9 +1042,9 @@ button.tag-pill:hover {
 .color-swatch {
   width: 64px;
   height: 48px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
   flex: none;
 }
 .color-info {
@@ -1062,7 +1062,7 @@ button.tag-pill:hover {
   position: relative;
   background: #1b1b22;
   color: #f3efe3;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px;
   overflow: auto;
@@ -1261,7 +1261,7 @@ button.tag-pill:hover {
 }
 
 .sidebar {
-  border-right: 3px solid var(--ink);
+  border-right: 3px solid var(--bd);
   padding: 13px 11px;
   overflow-y: auto;
   display: flex;
@@ -1275,7 +1275,7 @@ button.tag-pill:hover {
   gap: 8px;
 }
 .side-badge {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 6px;
   padding: 1px 5px;
   font-family: var(--mono);
@@ -1333,8 +1333,8 @@ button.tag-pill:hover {
 .side-item.active {
   background: var(--ac);
   color: var(--on);
-  border-color: var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  border-color: var(--bd);
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 .side-count {
   font-family: var(--mono);
@@ -1343,7 +1343,7 @@ button.tag-pill:hover {
   flex: none;
 }
 .side-sec {
-  border-top: 2px dashed color-mix(in srgb, var(--ink) 28%, transparent);
+  border-top: 2px dashed color-mix(in srgb, var(--bd) 28%, transparent);
   padding-top: 7px;
 }
 .side-sec-head {
@@ -1391,16 +1391,16 @@ button.tag-pill:hover {
 .side-source.on {
   background: var(--ac);
   color: var(--on);
-  box-shadow: 1.5px 1.5px 0 var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--sh-col);
 }
 .side-source.on {
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--bd);
   padding: 1px 4px;
 }
 .side-foot {
   margin-top: auto;
   padding-top: 9px;
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--bd);
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -1418,7 +1418,7 @@ button.tag-pill:hover {
   align-items: center;
   gap: 7px;
   padding: 9px 14px;
-  border-bottom: 3px solid var(--ink);
+  border-bottom: 3px solid var(--bd);
   background: var(--bg);
   flex-wrap: wrap;
   flex: none;
@@ -1429,11 +1429,11 @@ button.tag-pill:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
   background: var(--card);
   padding: 0 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
 }
 .search-box input {
   flex: 1;
@@ -1450,10 +1450,10 @@ button.tag-pill:hover {
 }
 .segmented {
   display: flex;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 9px;
   overflow: hidden;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
   background: var(--card);
 }
 .segmented button {
@@ -1470,7 +1470,7 @@ button.tag-pill:hover {
   font-weight: 700;
 }
 .segmented button + button {
-  border-left: 2.5px solid var(--ink);
+  border-left: 2.5px solid var(--bd);
 }
 .segmented button.on {
   background: var(--ac);
@@ -1489,7 +1489,7 @@ button.tag-pill:hover {
   gap: 8px;
   padding: 7px 9px;
   margin-bottom: 13px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--sh);
@@ -1511,7 +1511,7 @@ button.tag-pill:hover {
 
 .card {
   background: var(--card);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
   box-shadow: var(--sh);
   padding: 11px;
@@ -1531,7 +1531,7 @@ button.tag-pill:hover {
   letter-spacing: -0.02em;
 }
 .count-badge {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 7px;
   font-family: var(--mono);
@@ -1559,10 +1559,10 @@ button.tag-pill:hover {
   letter-spacing: 0.06em;
   background: var(--ac);
   color: var(--on);
-  border: 2px solid #161616;
+  border: 2px solid var(--bd-pill);
   border-radius: 6px;
   padding: 1px 7px;
-  box-shadow: 2px 2px 0 #161616;
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 .clip-list {
   display: flex;
@@ -1579,14 +1579,14 @@ button.tag-pill:hover {
 }
 .clip-card:hover {
   transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: 6px 6px 0 var(--sh-col);
 }
 .clip-card:focus-visible {
   outline: 3px solid var(--ac);
   outline-offset: 2px;
 }
 .clip-card.pinned {
-  box-shadow: 4px 4px 0 var(--ink), inset 6px 0 0 var(--ac);
+  box-shadow: 4px 4px 0 var(--sh-col), inset 6px 0 0 var(--ac);
   padding-left: 16px;
 }
 .clip-card.sensitive {
@@ -1601,7 +1601,7 @@ button.tag-pill:hover {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  border: 2px solid #161616;
+  border: 2px solid var(--bd-pill);
   border-radius: 999px;
   padding: 1px 7px;
   font-size: 10px;
@@ -1611,7 +1611,7 @@ button.tag-pill:hover {
 .use-pill {
   font-family: var(--mono);
   font-size: 10.5px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 0 5px;
   background: var(--bg);
@@ -1622,7 +1622,7 @@ button.tag-pill:hover {
 .card-note {
   font-size: 12px;
   background: color-mix(in srgb, var(--ac) 26%, var(--card));
-  border: 2px dashed var(--ink);
+  border: 2px dashed var(--bd);
   border-radius: 8px;
   padding: 5px 8px;
   white-space: pre-wrap;
@@ -1642,7 +1642,7 @@ button.tag-pill:hover {
   align-items: center;
   gap: 5px;
   padding-top: 6px;
-  border-top: 2px dashed color-mix(in srgb, var(--ink) 20%, transparent);
+  border-top: 2px dashed color-mix(in srgb, var(--bd) 20%, transparent);
 }
 
 .table-wrap {
@@ -1660,7 +1660,7 @@ button.tag-pill:hover {
   padding: 7px 9px;
   background: var(--ac);
   color: var(--on);
-  border-bottom: 3px solid #161616;
+  border-bottom: 3px solid var(--bd-pill);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1668,7 +1668,7 @@ button.tag-pill:hover {
 }
 .cmp-table td {
   padding: 7px 9px;
-  border-bottom: 2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--bd) 16%, transparent);
   vertical-align: top;
 }
 .cmp-table tbody tr {
@@ -1706,7 +1706,7 @@ button.tag-pill:hover {
   min-width: 0;
 }
 .detail-preview {
-  border: 2.5px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  border: 2.5px dashed color-mix(in srgb, var(--bd) 35%, transparent);
   border-radius: 10px;
   padding: 9px;
   background: var(--card);
@@ -1723,7 +1723,7 @@ button.tag-pill:hover {
   flex-direction: column;
   gap: 5px;
   background: var(--card);
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px;
   font-size: 12px;
@@ -1732,7 +1732,7 @@ button.tag-pill:hover {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  border-bottom: 1.5px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--bd) 22%, transparent);
   padding-bottom: 4px;
   overflow-wrap: anywhere;
 }
@@ -1772,7 +1772,7 @@ button.tag-pill:hover {
   gap: 12px;
 }
 .set-sec {
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px 11px;
   background: var(--card);
@@ -1813,7 +1813,7 @@ button.tag-pill:hover {
   margin-top: 8px;
 }
 .stat-box {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 8px;
   padding: 5px 7px;
   display: flex;
@@ -1830,14 +1830,14 @@ button.tag-pill:hover {
 .accent-dot {
   width: 25px;
   height: 25px;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
   padding: 0;
 }
 .accent-dot.on {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--bd);
   outline-offset: 2px;
 }
 .accent-custom {
@@ -1851,7 +1851,7 @@ button.tag-pill:hover {
 .accent-custom input[type="color"] {
   width: 30px;
   height: 27px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 6px;
   padding: 0;
   background: transparent;
@@ -1861,11 +1861,11 @@ button.tag-pill:hover {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 700;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 7px;
   padding: 4px 9px;
   background: var(--bg);
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 
 /* ---------- Snippets ---------- */
@@ -1907,7 +1907,7 @@ button.tag-pill:hover {
 .snippet-preview {
   margin: 0;
   background: var(--bg);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 8px;
   padding: 7px;
   font-family: var(--mono);
@@ -1918,7 +1918,7 @@ button.tag-pill:hover {
   overflow: auto;
 }
 .snippet-expanded {
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px;
   background: var(--card);
@@ -1940,7 +1940,7 @@ button.tag-pill:hover {
   gap: 11px;
 }
 .help-grid section {
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 9px 11px;
   background: var(--card);
@@ -2020,7 +2020,7 @@ button.tag-pill:hover {
   width: 15px;
   height: 15px;
   border-radius: 4px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--bd);
   flex: none;
   background: var(--card);
 }
@@ -2030,7 +2030,7 @@ button.tag-pill:hover {
   gap: 3px;
   font-size: 9.5px;
   font-weight: 700;
-  border: 1.5px dashed var(--ink);
+  border: 1.5px dashed var(--bd);
   border-radius: 999px;
   padding: 0 5px;
   color: var(--mut);
@@ -2051,7 +2051,7 @@ button.tag-pill:hover {
   line-height: 1.4;
   color: var(--mut);
   background: color-mix(in srgb, var(--ac) 18%, var(--card));
-  border: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--bd) 35%, transparent);
   border-radius: 8px;
   padding: 5px 7px;
   white-space: pre-wrap;
@@ -2063,7 +2063,7 @@ button.tag-pill:hover {
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 700;
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 4px;
   padding: 0 4px;
   background: var(--ac);
@@ -2071,7 +2071,7 @@ button.tag-pill:hover {
 }
 
 .table-preview {
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   background: var(--card);
   overflow: auto;
@@ -2090,8 +2090,8 @@ button.tag-pill:hover {
   padding: 5px 7px;
   background: var(--ac);
   color: var(--on);
-  border-bottom: 2px solid #161616;
-  border-right: 1.5px solid color-mix(in srgb, #161616 30%, transparent);
+  border-bottom: 2px solid var(--bd-pill);
+  border-right: 1.5px solid color-mix(in srgb, var(--bd-pill) 30%, transparent);
   font-weight: 800;
   white-space: nowrap;
   position: sticky;
@@ -2099,8 +2099,8 @@ button.tag-pill:hover {
 }
 .table-preview td {
   padding: 4px 7px;
-  border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-right: 1.5px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--bd) 18%, transparent);
+  border-right: 1.5px solid color-mix(in srgb, var(--bd) 12%, transparent);
   white-space: nowrap;
 }
 .table-preview tr:last-child td {
@@ -2111,14 +2111,14 @@ button.tag-pill:hover {
   font-size: 10px;
   font-family: var(--mono);
   color: var(--mut);
-  border-top: 1.5px dashed color-mix(in srgb, var(--ink) 25%, transparent);
+  border-top: 1.5px dashed color-mix(in srgb, var(--bd) 25%, transparent);
 }
 
 .files-preview {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid var(--bd);
   border-radius: 10px;
   padding: 7px;
   background: var(--card);
@@ -2162,7 +2162,7 @@ button.tag-pill:hover {
 .target-chip {
   display: inline-flex;
   align-items: center;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 7px;
   font-size: 10.5px;
@@ -2179,7 +2179,7 @@ button.tag-pill:hover {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 8px;
   padding: 4px 8px;
   background: color-mix(in srgb, #c0eb75 45%, var(--card));
@@ -2189,7 +2189,7 @@ button.tag-pill:hover {
 .smart-badge {
   font-family: var(--mono);
   font-size: 9.5px;
-  border: 1.5px solid #161616;
+  border: 1.5px solid var(--bd-pill);
   border-radius: 999px;
   padding: 0 5px;
   background: var(--ac);
@@ -2197,7 +2197,7 @@ button.tag-pill:hover {
 }
 
 .side-add {
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--bd);
   border-radius: 5px;
   background: var(--card);
   font-size: 9.5px;
@@ -2243,7 +2243,7 @@ button.tag-pill:hover {
 
 .import-preview {
   margin-top: 8px;
-  border: 2px dashed var(--ink);
+  border: 2px dashed var(--bd);
   border-radius: 8px;
   padding: 7px 8px;
   background: var(--bg);
@@ -2259,7 +2259,7 @@ button.tag-pill:hover {
 .export-preview {
   margin: 0;
   background: var(--bg);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 8px;
   padding: 8px;
   font-family: var(--mono);
@@ -2306,7 +2306,7 @@ button.tag-pill:hover {
 .snip-selection {
   position: absolute;
   border: 3px solid var(--ac);
-  box-shadow: 0 0 0 9999px rgba(22, 22, 22, 0.5), 0 0 0 1px #161616;
+  box-shadow: 0 0 0 9999px var(--overlay), 0 0 0 1px var(--sh-col);
   pointer-events: none;
   box-sizing: border-box;
 }
@@ -2329,7 +2329,7 @@ button.tag-pill:hover {
 .snip-hint kbd {
   background: var(--ac);
   color: #161616;
-  border-color: #161616;
+  border-color: var(--bd-pill);
   border-width: 1.5px;
 }
 .snip-dim {
@@ -2337,7 +2337,7 @@ button.tag-pill:hover {
   z-index: 4;
   background: var(--ac);
   color: #161616;
-  border: 2px solid #161616;
+  border: 2px solid var(--bd-pill);
   border-radius: 6px;
   padding: 1px 6px;
   font-family: var(--mono);
@@ -2354,9 +2354,9 @@ button.tag-pill:hover {
 }
 .snip-error-card {
   background: var(--card);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: 6px 6px 0 var(--sh-col);
   padding: 16px 20px;
   text-align: center;
   max-width: 360px;
@@ -2379,7 +2379,7 @@ button.tag-pill:hover {
   justify-content: space-between;
   gap: 6px;
   width: 100%;
-  border: 2px dashed color-mix(in srgb, var(--ink) 38%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--bd) 38%, transparent);
   border-radius: 8px;
   padding: 5px 8px;
   background: transparent;
@@ -2396,8 +2396,8 @@ button.tag-pill:hover {
   background: var(--ac);
   color: var(--on);
   border-style: solid;
-  border-color: var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  border-color: var(--bd);
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 .side-vault .side-count {
   font-size: 10px;
@@ -2428,18 +2428,18 @@ button.tag-pill:hover {
   width: 40px;
   height: 40px;
   flex: none;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 10px;
   background: var(--ac);
   color: var(--on);
   display: grid;
   place-items: center;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--sh-col);
 }
 .vault-state {
   display: inline-flex;
   align-items: center;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 999px;
   padding: 1px 8px;
   font-size: 10.5px;
@@ -2467,7 +2467,7 @@ button.tag-pill:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 14px;
   box-shadow: var(--sh);
   background: var(--card);
@@ -2485,13 +2485,13 @@ button.tag-pill:hover {
 .vault-gate-icon {
   width: 52px;
   height: 52px;
-  border: 3px solid #161616;
+  border: 3px solid var(--bd-pill);
   border-radius: 12px;
   background: var(--ac);
   color: #161616;
   display: grid;
   place-items: center;
-  box-shadow: 3px 3px 0 #161616;
+  box-shadow: 3px 3px 0 var(--sh-col);
 }
 .vault-points {
   margin: 0;
@@ -2514,14 +2514,14 @@ button.tag-pill:hover {
   min-width: 220px;
   margin: 0;
   border-width: 2.5px;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--sh-col);
 }
 .vault-capture {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--bd);
   border-radius: 12px;
   box-shadow: var(--sh);
   background: var(--card);
@@ -2586,7 +2586,7 @@ button.tag-pill:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  border-bottom: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--bd);
   background: color-mix(in srgb, var(--ac) 25%, var(--card));
   font-size: 12px;
   flex: none;
@@ -2631,7 +2631,7 @@ button.tag-pill:hover {
   font-size: 12px;
   font-weight: 700;
   color: var(--mut);
-  border: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--bd) 35%, transparent);
   border-radius: 999px;
   padding: 4px 10px;
 }
@@ -2722,7 +2722,7 @@ button.tag-pill:hover {
   width: 52px;
   height: 42px;
   flex: none;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 6px;
   background: color-mix(in srgb, var(--ink) 8%, var(--card));
 }
@@ -2731,7 +2731,7 @@ button.tag-pill:hover {
   width: auto;
   max-width: 96px;
   object-fit: cover;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--bd);
   border-radius: 6px;
   display: block;
 }
@@ -2883,7 +2883,7 @@ button.tag-pill:hover {
   gap: 2px;
   margin-left: 14px;
   padding-left: 8px;
-  border-left: 2px dashed rgba(22, 22, 22, 0.2);
+  border-left: 2px dashed var(--bd-soft);
 }
 .side-subsource {
   display: flex;
@@ -2959,7 +2959,7 @@ button.tag-pill:hover {
   flex-wrap: wrap;
   padding: 8px 12px;
   background: color-mix(in srgb, var(--bg) 70%, var(--card));
-  border-bottom: 2px dashed rgba(22, 22, 22, 0.16);
+  border-bottom: 2px dashed var(--bd-soft);
 }
 .ds-hero-stats {
   font-size: 11px;
@@ -2995,7 +2995,7 @@ button.tag-pill:hover {
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px;
-  border-top: 2px dashed rgba(22, 22, 22, 0.16);
+  border-top: 2px dashed var(--bd-soft);
   background: color-mix(in srgb, var(--bg) 50%, var(--card));
 }
 .ds-color-chip {
@@ -3140,7 +3140,7 @@ button.tag-pill:hover {
   gap: 8px;
   padding: 10px 12px;
   background: color-mix(in srgb, var(--bg) 60%, var(--card));
-  border: 2px dashed rgba(22, 22, 22, 0.28);
+  border: 2px dashed var(--bd-soft);
   border-radius: 10px;
 }
 .ds-meta-grid {
@@ -3334,4 +3334,192 @@ button.tag-pill:hover {
   color: var(--ink);
   text-decoration: underline;
   opacity: 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark mode surface & contrast refinements (app-wide)                */
+/* ------------------------------------------------------------------ */
+:root[data-theme="dark"] .card:hover,
+:root[data-theme="dark"] .clip-card:hover {
+  border-color: #464d64;
+}
+
+:root[data-theme="dark"] .fld,
+:root[data-theme="dark"] .search-box,
+:root[data-theme="dark"] .panel-search-wrap,
+:root[data-theme="dark"] .capture-bar {
+  background: var(--card-2);
+}
+
+:root[data-theme="dark"] .btn.pri,
+:root[data-theme="dark"] .btn.danger,
+:root[data-theme="dark"] .chip.on,
+:root[data-theme="dark"] .icon-btn.on,
+:root[data-theme="dark"] .logo,
+:root[data-theme="dark"] .side-item.active,
+:root[data-theme="dark"] .side-subsource.on,
+:root[data-theme="dark"] .ds-tab.active,
+:root[data-theme="dark"] .set-nav-item.active,
+:root[data-theme="dark"] .bulk-count,
+:root[data-theme="dark"] .kind-badge,
+:root[data-theme="dark"] .status-pill,
+:root[data-theme="dark"] .tag-pill,
+:root[data-theme="dark"] .pill:not(.subtle) {
+  border-color: var(--bd-pill);
+}
+
+:root[data-theme="dark"] .pill:not(.subtle),
+:root[data-theme="dark"] .status-pill,
+:root[data-theme="dark"] .kind-badge,
+:root[data-theme="dark"] .tag-pill,
+:root[data-theme="dark"] .side-badge {
+  color: #161616;
+}
+
+:root[data-theme="dark"] .pill.subtle {
+  background: var(--card-2);
+  color: var(--ink);
+  border-color: var(--bd);
+}
+
+:root[data-theme="dark"] .ds-fmt-badge {
+  background: rgba(116, 192, 252, 0.14);
+  color: #91d0ff;
+  border-color: rgba(116, 192, 252, 0.35);
+}
+
+:root[data-theme="dark"] .sidebar {
+  background: #14161d;
+  border-right-color: var(--bd);
+}
+
+:root[data-theme="dark"] .lib-head,
+:root[data-theme="dark"] .panel-drag,
+:root[data-theme="dark"] .panel-footer {
+  background: #14161d;
+}
+
+:root[data-theme="dark"] .ds-hero-head,
+:root[data-theme="dark"] .ds-color-strip {
+  background: #14161d;
+}
+
+:root[data-theme="dark"] .ds-transform-out,
+:root[data-theme="dark"] .code-block,
+:root[data-theme="dark"] .transform-preview {
+  background: #0d0e13;
+  border-color: var(--bd);
+}
+
+:root[data-theme="dark"] .clip-card.pinned {
+  border-color: color-mix(in srgb, var(--ac) 65%, var(--bd));
+}
+
+:root[data-theme="dark"] .clip-card.selected {
+  outline-color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 10%, var(--card));
+}
+
+:root[data-theme="dark"] .meta-chip {
+  background: var(--card-2);
+  color: var(--ink);
+  border-color: var(--bd);
+}
+
+:root[data-theme="dark"] .meta-chip:hover {
+  border-color: #4e5670;
+}
+
+:root[data-theme="dark"] .sheet,
+:root[data-theme="dark"] .panel-shell,
+:root[data-theme="dark"] .bulk-bar {
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 5px 5px 0 #050608;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .card:hover,
+  :root:not([data-theme="light"]) .clip-card:hover {
+    border-color: #464d64;
+  }
+
+  :root:not([data-theme="light"]) .fld,
+  :root:not([data-theme="light"]) .search-box,
+  :root:not([data-theme="light"]) .panel-search-wrap,
+  :root:not([data-theme="light"]) .capture-bar {
+    background: var(--card-2);
+  }
+
+  :root:not([data-theme="light"]) .btn.pri,
+  :root:not([data-theme="light"]) .btn.danger,
+  :root:not([data-theme="light"]) .chip.on,
+  :root:not([data-theme="light"]) .icon-btn.on,
+  :root:not([data-theme="light"]) .logo,
+  :root:not([data-theme="light"]) .side-item.active,
+  :root:not([data-theme="light"]) .side-subsource.on,
+  :root:not([data-theme="light"]) .ds-tab.active,
+  :root:not([data-theme="light"]) .set-nav-item.active,
+  :root:not([data-theme="light"]) .bulk-count,
+  :root:not([data-theme="light"]) .kind-badge,
+  :root:not([data-theme="light"]) .status-pill,
+  :root:not([data-theme="light"]) .tag-pill,
+  :root:not([data-theme="light"]) .pill:not(.subtle) {
+    border-color: var(--bd-pill);
+  }
+
+  :root:not([data-theme="light"]) .pill:not(.subtle),
+  :root:not([data-theme="light"]) .status-pill,
+  :root:not([data-theme="light"]) .kind-badge,
+  :root:not([data-theme="light"]) .tag-pill,
+  :root:not([data-theme="light"]) .side-badge {
+    color: #161616;
+  }
+
+  :root:not([data-theme="light"]) .pill.subtle {
+    background: var(--card-2);
+    color: var(--ink);
+    border-color: var(--bd);
+  }
+
+  :root:not([data-theme="light"]) .ds-fmt-badge {
+    background: rgba(116, 192, 252, 0.14);
+    color: #91d0ff;
+    border-color: rgba(116, 192, 252, 0.35);
+  }
+
+  :root:not([data-theme="light"]) .sidebar,
+  :root:not([data-theme="light"]) .lib-head,
+  :root:not([data-theme="light"]) .panel-drag,
+  :root:not([data-theme="light"]) .panel-footer,
+  :root:not([data-theme="light"]) .ds-hero-head,
+  :root:not([data-theme="light"]) .ds-color-strip {
+    background: #14161d;
+  }
+
+  :root:not([data-theme="light"]) .ds-transform-out,
+  :root:not([data-theme="light"]) .code-block,
+  :root:not([data-theme="light"]) .transform-preview {
+    background: #0d0e13;
+    border-color: var(--bd);
+  }
+
+  :root:not([data-theme="light"]) .clip-card.pinned {
+    border-color: color-mix(in srgb, var(--ac) 65%, var(--bd));
+  }
+
+  :root:not([data-theme="light"]) .clip-card.selected {
+    outline-color: var(--ac);
+    background: color-mix(in srgb, var(--ac) 10%, var(--card));
+  }
+
+  :root:not([data-theme="light"]) .meta-chip {
+    background: var(--card-2);
+    color: var(--ink);
+    border-color: var(--bd);
+  }
+
+  :root:not([data-theme="light"]) .sheet,
+  :root:not([data-theme="light"]) .panel-shell,
+  :root:not([data-theme="light"]) .bulk-bar {
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 5px 5px 0 #050608;
+  }
 }
