@@ -515,6 +515,126 @@ fn clip_order_sql(sort: Option<&str>) -> &'static str {
     }
 }
 
+pub fn get_clip_facets(conn: &Connection) -> Result<crate::models::ClipFacets, String> {
+    use crate::models::{ClipFacets, SourceCount, TagCount, WorkspaceCount};
+    let now = now_ms();
+    let resurface_cutoff = now - 3 * 86_400_000i64;
+    let mut f = ClipFacets::default();
+
+    conn.query_row(
+        "SELECT
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND saved = 1 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND pinned = 1 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND saved = 0 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND snoozed_until IS NOT NULL AND snoozed_until > ?1 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND saved = 1 AND (snoozed_until IS NULL OR snoozed_until <= ?1) AND last_used_at < ?2 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'link' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'image' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'code' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'color' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'text' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'table' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 0 AND kind = 'files' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NULL AND archived = 1 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN trashed_at IS NOT NULL THEN 1 ELSE 0 END),
+            SUM(CASE WHEN is_seed = 1 THEN 1 ELSE 0 END)
+         FROM clips",
+        rusqlite::params![now, resurface_cutoff],
+        |r| {
+            f.all = r.get::<_, Option<i64>>(0)?.unwrap_or(0);
+            f.saved = r.get::<_, Option<i64>>(1)?.unwrap_or(0);
+            f.pinned = r.get::<_, Option<i64>>(2)?.unwrap_or(0);
+            f.unsaved = r.get::<_, Option<i64>>(3)?.unwrap_or(0);
+            f.snoozed = r.get::<_, Option<i64>>(4)?.unwrap_or(0);
+            f.resurface = r.get::<_, Option<i64>>(5)?.unwrap_or(0);
+            f.link = r.get::<_, Option<i64>>(6)?.unwrap_or(0);
+            f.image = r.get::<_, Option<i64>>(7)?.unwrap_or(0);
+            f.code = r.get::<_, Option<i64>>(8)?.unwrap_or(0);
+            f.color = r.get::<_, Option<i64>>(9)?.unwrap_or(0);
+            f.text = r.get::<_, Option<i64>>(10)?.unwrap_or(0);
+            f.table = r.get::<_, Option<i64>>(11)?.unwrap_or(0);
+            f.files = r.get::<_, Option<i64>>(12)?.unwrap_or(0);
+            f.archived = r.get::<_, Option<i64>>(13)?.unwrap_or(0);
+            f.trash = r.get::<_, Option<i64>>(14)?.unwrap_or(0);
+            f.sample_count = r.get::<_, Option<i64>>(15)?.unwrap_or(0);
+            Ok(())
+        },
+    )
+    .map_err(|e| e.to_string())?;
+
+    // Exact tag counts via json_each
+    let mut tag_stmt = conn
+        .prepare(
+            "SELECT je.value, COUNT(*) AS cnt
+             FROM clips, json_each(clips.tags) AS je
+             WHERE clips.trashed_at IS NULL AND clips.archived = 0
+               AND je.value IS NOT NULL AND TRIM(je.value) != ''
+             GROUP BY je.value
+             ORDER BY cnt DESC, je.value ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let tags = tag_stmt
+        .query_map([], |r| {
+            Ok(TagCount {
+                tag: r.get(0)?,
+                count: r.get(1)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    for row in tags {
+        f.tags.push(row.map_err(|e| e.to_string())?);
+    }
+
+    // Source app + window counts (for Smart Sources hierarchy)
+    let mut src_stmt = conn
+        .prepare(
+            "SELECT source_app, source_window, COUNT(*) AS cnt
+             FROM clips
+             WHERE trashed_at IS NULL AND archived = 0
+               AND source_app IS NOT NULL AND TRIM(source_app) != ''
+             GROUP BY source_app, source_window
+             ORDER BY cnt DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let sources = src_stmt
+        .query_map([], |r| {
+            Ok(SourceCount {
+                source_app: r.get(0)?,
+                source_window: r.get(1)?,
+                count: r.get(2)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    for row in sources {
+        f.sources.push(row.map_err(|e| e.to_string())?);
+    }
+
+    // Workspace counts
+    let mut ws_stmt = conn
+        .prepare(
+            "SELECT workspace_id, COUNT(*) AS cnt
+             FROM clips
+             WHERE trashed_at IS NULL AND archived = 0
+               AND workspace_id IS NOT NULL AND TRIM(workspace_id) != ''
+             GROUP BY workspace_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let wss = ws_stmt
+        .query_map([], |r| {
+            Ok(WorkspaceCount {
+                workspace_id: r.get(0)?,
+                count: r.get(1)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    for row in wss {
+        f.workspaces.push(row.map_err(|e| e.to_string())?);
+    }
+
+    Ok(f)
+}
+
 pub fn list_clips_paged(conn: &Connection, req: &ClipListQuery) -> Result<ClipPage, String> {
     let now = now_ms();
     let (mut conds, mut vals) = build_clip_filter_sql(

@@ -351,6 +351,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::clips::list_clips,
             commands::clips::list_clips_paged,
+            commands::clips::get_clip_facets,
             commands::clips::get_clip,
             commands::clips::create_clip,
             commands::clips::update_clip,
@@ -376,6 +377,7 @@ pub fn run() {
             commands::meta::hide_panel,
             commands::meta::open_file_path,
             commands::meta::reveal_file_path,
+            commands::meta::check_for_updates,
             commands::meta::list_snippets,
             commands::meta::save_snippet,
             commands::meta::delete_snippet,

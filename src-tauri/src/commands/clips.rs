@@ -35,6 +35,12 @@ pub fn list_clips_paged(
 }
 
 #[tauri::command]
+pub fn get_clip_facets(state: State<'_, AppState>) -> Result<crate::models::ClipFacets, String> {
+    let conn = state.db.lock().unwrap();
+    db::get_clip_facets(&conn)
+}
+
+#[tauri::command]
 pub fn get_clip(state: State<'_, AppState>, id: String) -> Result<Option<Clip>, String> {
     let conn = state.db.lock().unwrap();
     db::get_clip(&conn, &id)

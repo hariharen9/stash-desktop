@@ -48,6 +48,63 @@ pub struct ClipPage {
     pub has_more: bool,
 }
 
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TagCount {
+    pub tag: String,
+    pub count: i64,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCount {
+    pub source_app: Option<String>,
+    pub source_window: Option<String>,
+    pub count: i64,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceCount {
+    pub workspace_id: String,
+    pub count: i64,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipFacets {
+    pub all: i64,
+    pub saved: i64,
+    pub pinned: i64,
+    pub unsaved: i64,
+    pub snoozed: i64,
+    pub resurface: i64,
+    pub link: i64,
+    pub image: i64,
+    pub code: i64,
+    pub color: i64,
+    pub text: i64,
+    pub table: i64,
+    pub files: i64,
+    pub archived: i64,
+    pub trash: i64,
+    pub sample_count: i64,
+    pub tags: Vec<TagCount>,
+    pub sources: Vec<SourceCount>,
+    pub workspaces: Vec<WorkspaceCount>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub release_notes: String,
+    pub published_at: Option<String>,
+}
+
 #[derive(Deserialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipListQuery {

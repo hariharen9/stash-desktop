@@ -14,6 +14,15 @@ export default defineConfig({
     target: "es2021",
     minify: "esbuild",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom"],
+          "vendor-icons": ["lucide-react"],
+          "vendor-hljs": ["highlight.js"],
+        },
+      },
+    },
   },
   test: {
     environment: "jsdom",

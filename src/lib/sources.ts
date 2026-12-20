@@ -391,3 +391,64 @@ export function collectSmartSources(clips: Clip[]): SmartSourceGroup[] {
     }))
     .sort((a, b) => b.count - a.count || a.appName.localeCompare(b.appName));
 }
+
+export function collectSmartSourcesFromCounts(
+  rows: Array<{ sourceApp?: string | null; sourceWindow?: string | null; count: number }>,
+): SmartSourceGroup[] {
+  const groups = new Map<
+    string,
+    {
+      appKey: string;
+      appName: string;
+      category: SourceCategory;
+      count: number;
+      rawNames: Set<string>;
+      subs: Map<string, SmartSourceSub>;
+    }
+  >();
+
+  for (const row of rows) {
+    const parsed = parseClipSource(row.sourceApp ?? undefined, row.sourceWindow ?? undefined);
+    if (!parsed) continue;
+    let group = groups.get(parsed.appKey);
+    if (!group) {
+      group = {
+        appKey: parsed.appKey,
+        appName: parsed.appName,
+        category: parsed.appCategory,
+        count: 0,
+        rawNames: new Set<string>(),
+        subs: new Map<string, SmartSourceSub>(),
+      };
+      groups.set(parsed.appKey, group);
+    }
+    group.count += row.count;
+    if (row.sourceApp) group.rawNames.add(row.sourceApp.trim());
+    if (parsed.subKey && parsed.subLabel) {
+      const existing = group.subs.get(parsed.subKey);
+      if (existing) {
+        existing.count += row.count;
+      } else {
+        group.subs.set(parsed.subKey, {
+          key: parsed.subKey,
+          label: parsed.subLabel,
+          category: parsed.category,
+          count: row.count,
+        });
+      }
+    }
+  }
+
+  return [...groups.values()]
+    .map((g) => ({
+      appKey: g.appKey,
+      appName: g.appName,
+      category: g.category,
+      count: g.count,
+      rawNames: [...g.rawNames],
+      subs: [...g.subs.values()].sort(
+        (a, b) => b.count - a.count || a.label.localeCompare(b.label),
+      ),
+    }))
+    .sort((a, b) => b.count - a.count || a.appName.localeCompare(b.appName));
+}

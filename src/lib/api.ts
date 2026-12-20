@@ -13,8 +13,10 @@ import {
 import {
   DEFAULT_SETTINGS,
   type Clip,
+  type ClipFacets,
   type ClipListQuery,
   type ClipPage,
+  type UpdateInfo,
   type ClipPatch,
   type ImportItem,
   type ImportResult,
@@ -442,6 +444,66 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       return db.clips.map((c) =>
         c.thumbData ? { ...c, thumbData: undefined } : c,
       ) as unknown as T;
+    }
+    case "get_clip_facets": {
+      const now = Date.now();
+      const resurfaceCutoff = now - 3 * 86_400_000;
+      const active = db.clips.filter((c) => !c.trashedAt && !c.archived);
+      const tagMap = new Map<string, number>();
+      const srcMap = new Map<string, { sourceApp?: string | null; sourceWindow?: string | null; count: number }>();
+      const wsMap = new Map<string, number>();
+      for (const c of active) {
+        for (const t of c.tags ?? []) {
+          const clean = t.trim();
+          if (clean) tagMap.set(clean, (tagMap.get(clean) ?? 0) + 1);
+        }
+        if (c.sourceApp) {
+          const key = `${c.sourceApp}\u0000${c.sourceWindow ?? ""}`;
+          const prev = srcMap.get(key);
+          if (prev) prev.count += 1;
+          else srcMap.set(key, { sourceApp: c.sourceApp, sourceWindow: c.sourceWindow ?? null, count: 1 });
+        }
+        if (c.workspaceId) {
+          wsMap.set(c.workspaceId, (wsMap.get(c.workspaceId) ?? 0) + 1);
+        }
+      }
+      const facets: ClipFacets = {
+        all: active.length,
+        saved: active.filter((c) => c.saved).length,
+        pinned: active.filter((c) => c.pinned).length,
+        unsaved: active.filter((c) => !c.saved).length,
+        snoozed: active.filter((c) => c.snoozedUntil != null && c.snoozedUntil > now).length,
+        resurface: active.filter(
+          (c) => c.saved && (c.snoozedUntil == null || c.snoozedUntil <= now) && c.lastUsedAt < resurfaceCutoff,
+        ).length,
+        link: active.filter((c) => c.kind === "link").length,
+        image: active.filter((c) => c.kind === "image").length,
+        code: active.filter((c) => c.kind === "code").length,
+        color: active.filter((c) => c.kind === "color").length,
+        text: active.filter((c) => c.kind === "text").length,
+        table: active.filter((c) => c.kind === "table").length,
+        files: active.filter((c) => c.kind === "files").length,
+        archived: db.clips.filter((c) => !c.trashedAt && c.archived).length,
+        trash: db.clips.filter((c) => Boolean(c.trashedAt)).length,
+        sampleCount: db.clips.filter((c) => c.isSeed).length,
+        tags: [...tagMap.entries()]
+          .map(([tag, count]) => ({ tag, count }))
+          .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+        sources: [...srcMap.values()].sort((a, b) => b.count - a.count),
+        workspaces: [...wsMap.entries()].map(([workspaceId, count]) => ({ workspaceId, count })),
+      };
+      return facets as T;
+    }
+    case "check_for_updates": {
+      const info: UpdateInfo = {
+        currentVersion: "0.4.0",
+        latestVersion: "0.4.0",
+        updateAvailable: false,
+        releaseUrl: "https://github.com/hariharen9/stash-desktop/releases/latest",
+        releaseNotes: "",
+        publishedAt: null,
+      };
+      return info as T;
     }
     case "list_clips_paged": {
       const q = (args.query as ClipListQuery) ?? {};
@@ -1163,6 +1225,12 @@ export const api = {
   },
   listClipsPaged(query: ClipListQuery): Promise<ClipPage> {
     return call<ClipPage>("list_clips_paged", { query });
+  },
+  getClipFacets(): Promise<ClipFacets> {
+    return call<ClipFacets>("get_clip_facets");
+  },
+  checkForUpdates(): Promise<UpdateInfo> {
+    return call<UpdateInfo>("check_for_updates");
   },
   getClipImage(id: string): Promise<string | null> {
     return call<string | null>("get_clip_image", { id });

@@ -181,3 +181,57 @@ pub fn reveal_file_path(app: AppHandle, path: String) -> Result<(), String> {
         .reveal_item_in_dir(path)
         .map_err(|e| e.to_string())
 }
+
+fn parse_semver(v: &str) -> (u64, u64, u64) {
+    let s = v.trim().trim_start_matches(['v', 'V']);
+    let core = s.split(['-', '+']).next().unwrap_or(s);
+    let mut parts = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+pub fn check_for_updates() -> Result<crate::models::UpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let url = "https://api.github.com/repos/hariharen9/stash-desktop/releases/latest";
+    let resp = ureq::get(url)
+        .set("User-Agent", &format!("stash-desktop/{current}"))
+        .set("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(6))
+        .call()
+        .map_err(|e| format!("Could not check for updates: {e}"))?;
+    let json: serde_json::Value = resp
+        .into_json()
+        .map_err(|e| format!("Invalid update response: {e}"))?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current);
+    let latest = tag.trim_start_matches(['v', 'V']).to_string();
+    let update_available = parse_semver(&latest) > parse_semver(&current);
+    let release_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/hariharen9/stash-desktop/releases/latest")
+        .to_string();
+    let release_notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let published_at = json
+        .get("published_at")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    Ok(crate::models::UpdateInfo {
+        current_version: current,
+        latest_version: latest,
+        update_available,
+        release_url,
+        release_notes,
+        published_at,
+    })
+}

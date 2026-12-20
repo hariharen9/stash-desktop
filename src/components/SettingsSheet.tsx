@@ -12,6 +12,7 @@ import {
   Monitor,
   Moon,
   PackageOpen,
+  RefreshCw,
   RotateCcw,
   Shield,
   Sliders,
@@ -30,6 +31,7 @@ import {
   type DomainTagRule,
   type KeywordTagRule,
   type Settings,
+  type UpdateInfo,
 } from "../lib/types";
 import { Sheet } from "./ui";
 
@@ -170,6 +172,28 @@ export function SettingsSheet({
   const [ocrReady, setOcrReady] = useState<boolean | null>(null);
   const [ocrEngine, setOcrEngine] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateErr, setUpdateErr] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateErr(null);
+    try {
+      const info = await api.checkForUpdates();
+      setUpdateInfo(info);
+      if (info.updateAvailable) {
+        onToast(`Update available: v${info.latestVersion}`);
+      } else {
+        onToast(`You're on the latest version (v${info.currentVersion})`);
+      }
+    } catch (e) {
+      setUpdateErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     setIgnoreText(settings.ignoreApps.join("\n"));
@@ -970,6 +994,15 @@ export function SettingsSheet({
                 <button
                   type="button"
                   className="btn tiny"
+                  onClick={() => void handleCheckUpdate()}
+                  disabled={checkingUpdate}
+                >
+                  <RefreshCw size={12} className={checkingUpdate ? "spin" : ""} />{" "}
+                  {checkingUpdate ? "Checking…" : "Check for updates"}
+                </button>
+                <button
+                  type="button"
+                  className="btn tiny"
                   onClick={() =>
                     void openUrl("https://github.com/hariharen9/stash-desktop")
                   }
@@ -995,6 +1028,33 @@ export function SettingsSheet({
                   Report issue <ArrowUpRight size={12} />
                 </button>
               </div>
+
+              {updateErr && <div className="file-err">{updateErr}</div>}
+              {updateInfo && (
+                <div className="about-creator" style={{ marginTop: 4 }}>
+                  <div className="about-creator-text">
+                    <strong>
+                      {updateInfo.updateAvailable
+                        ? `v${updateInfo.latestVersion} is available`
+                        : `Up to date (v${updateInfo.currentVersion})`}
+                    </strong>
+                    <span className="mut small">
+                      {updateInfo.updateAvailable
+                        ? `You're currently running v${updateInfo.currentVersion}.`
+                        : "No newer GitHub Release found."}
+                    </span>
+                  </div>
+                  {updateInfo.updateAvailable && (
+                    <button
+                      type="button"
+                      className="btn tiny pri"
+                      onClick={() => void openUrl(updateInfo.releaseUrl)}
+                    >
+                      Download <ArrowUpRight size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="about-stack">
                 <span className="ds-fmt-badge">Tauri 2</span>

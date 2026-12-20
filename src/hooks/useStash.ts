@@ -4,6 +4,7 @@ import { isLightHex } from "../lib/format";
 import {
   DEFAULT_SETTINGS,
   type Clip,
+  type ClipFacets,
   type ClipListQuery,
   type Settings,
   type Snippet,
@@ -43,15 +44,54 @@ export function useToast() {
   return { toast, showToast, dismissToast: () => setToast(null) };
 }
 
-export function useStashData(enabled = true) {
+export function useClipFacets(enabled = true) {
+  const [facets, setFacets] = useState<ClipFacets | null>(null);
+  const debounceRef = useRef<number | null>(null);
+
+  const reloadFacets = useCallback(async () => {
+    try {
+      const f = await api.getClipFacets();
+      setFacets(f);
+    } catch (err) {
+      console.error("Failed to load clip facets", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void reloadFacets();
+    const offClips = onClipsChanged(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = null;
+        void reloadFacets();
+      }, 120);
+    });
+    return () => {
+      offClips();
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    };
+  }, [enabled, reloadFacets]);
+
+  return { facets, reloadFacets };
+}
+
+export function useStashData(enabled = true, skipClips = false) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!skipClips);
   const loadedRef = useRef(false);
   const debounceRef = useRef<number | null>(null);
 
   const reloadClips = useCallback(async () => {
+    if (skipClips) {
+      setLoading(false);
+      return;
+    }
     try {
       const c = await api.listClips();
       setClips(c);
@@ -61,7 +101,7 @@ export function useStashData(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [skipClips]);
 
   const reloadMeta = useCallback(async () => {
     try {

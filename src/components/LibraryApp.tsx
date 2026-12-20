@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -31,12 +33,8 @@ import {
   normalizeUrl,
 } from "../lib/detect";
 import { dayLabel } from "../lib/format";
-import {
-  collectTags,
-  countForFilter,
-  type SortMode,
-} from "../lib/search";
-import { collectSmartSources, parseClipSource } from "../lib/sources";
+import { type SortMode } from "../lib/search";
+import { collectSmartSourcesFromCounts, parseClipSource } from "../lib/sources";
 import {
   FILTER_LIST,
   type Clip,
@@ -44,11 +42,10 @@ import {
   type ViewFilter,
   type Workspace,
 } from "../lib/types";
-import { useClipPage, useStashData, useStashSettings, useToast } from "../hooks/useStash";
+import { useClipFacets, useClipPage, useStashData, useStashSettings, useToast } from "../hooks/useStash";
 import { useVault } from "../hooks/useVault";
-import { DetailSheet } from "./DetailSheet";
+import { CommandPalette } from "./CommandPalette";
 import { HelpSheet } from "./HelpSheet";
-import { ImportExportSheet } from "./ImportExportSheet";
 import { BulkActionBar } from "./library/BulkActionBar";
 import { ClipCard } from "./library/ClipCard";
 import { SourceIcon } from "./icons";
@@ -58,10 +55,21 @@ import { LibraryTable } from "./library/LibraryTable";
 import { MasonryGrid } from "./library/MasonryGrid";
 import { TypeCollections } from "./library/TypeCollections";
 import { QuickPanel } from "./QuickPanel";
-import { SettingsSheet } from "./SettingsSheet";
 import { SnippetsView } from "./SnippetsView";
-import { VaultView } from "./VaultView";
 import { EmptyState, Sheet, Toast } from "./ui";
+
+const DetailSheet = lazy(() =>
+  import("./DetailSheet").then((m) => ({ default: m.DetailSheet })),
+);
+const ImportExportSheet = lazy(() =>
+  import("./ImportExportSheet").then((m) => ({ default: m.ImportExportSheet })),
+);
+const SettingsSheet = lazy(() =>
+  import("./SettingsSheet").then((m) => ({ default: m.SettingsSheet })),
+);
+const VaultView = lazy(() =>
+  import("./VaultView").then((m) => ({ default: m.VaultView })),
+);
 
 interface ConfirmState {
   title: string;
@@ -89,7 +97,8 @@ function groupClips(
 }
 
 export function LibraryApp() {
-  const { clips, snippets, workspaces } = useStashData();
+  const { clips, snippets, workspaces } = useStashData(true, true);
+  const { facets } = useClipFacets(true);
   const { settings, loaded: settingsLoaded, update: updateSettings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
   const vault = useVault();
@@ -135,6 +144,7 @@ export function LibraryApp() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [captureValue, setCaptureValue] = useState("");
   const [panelPreview, setPanelPreview] = useState(false);
@@ -153,7 +163,10 @@ export function LibraryApp() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  const sourceGroups = useMemo(() => collectSmartSources(clips), [clips]);
+  const sourceGroups = useMemo(
+    () => (facets ? collectSmartSourcesFromCounts(facets.sources) : []),
+    [facets],
+  );
   const activeSourceGroup = useMemo(
     () => (source ? sourceGroups.find((g) => g.appKey === source) ?? null : null),
     [sourceGroups, source],
@@ -205,33 +218,46 @@ export function LibraryApp() {
     return map;
   }, [workspaces]);
 
-  const filterCounts = useMemo(() => {
-    const counts: Partial<Record<ViewFilter, number>> = {};
-    for (const f of FILTER_LIST) counts[f.id] = countForFilter(clips, f.id);
-    return counts;
-  }, [clips]);
+  const filterCounts = useMemo<Partial<Record<ViewFilter, number>>>(() => {
+    if (!facets) return {};
+    return {
+      all: facets.all,
+      saved: facets.saved,
+      pinned: facets.pinned,
+      unsaved: facets.unsaved,
+      snoozed: facets.snoozed,
+      resurface: facets.resurface,
+      link: facets.link,
+      image: facets.image,
+      code: facets.code,
+      color: facets.color,
+      text: facets.text,
+      table: facets.table,
+      files: facets.files,
+      archived: facets.archived,
+      trash: facets.trash,
+    };
+  }, [facets]);
 
   const workspaceCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const c of clips) {
-      if (!c.trashedAt && !c.archived && c.workspaceId) {
-        map.set(c.workspaceId, (map.get(c.workspaceId) ?? 0) + 1);
-      }
+    if (facets) {
+      for (const w of facets.workspaces) map.set(w.workspaceId, w.count);
     }
     return map;
-  }, [clips]);
+  }, [facets]);
 
-  const sampleCount = useMemo(
-    () => clips.reduce((n, c) => n + (c.isSeed ? 1 : 0), 0),
-    [clips],
-  );
+  const sampleCount = facets?.sampleCount ?? 0;
 
   const groups = useMemo(
     () => groupClips(filteredClips, sort),
     [filteredClips, sort],
   );
 
-  const tagCounts = useMemo(() => collectTags(clips), [clips]);
+  const tagCounts = useMemo(
+    () => (facets ? facets.tags : []),
+    [facets],
+  );
   const detailClip = useMemo(
     () =>
       detailId
@@ -241,6 +267,55 @@ export function LibraryApp() {
         : null,
     [filteredClips, clips, detailId],
   );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdkOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const checkUpdatesWithToast = useCallback(async () => {
+    try {
+      const info = await api.checkForUpdates();
+      if (info.updateAvailable) {
+        showToast(
+          `Update available: v${info.latestVersion}`,
+          "Download",
+          () => void openUrl(info.releaseUrl),
+        );
+      } else {
+        showToast(`You're on the latest version (v${info.currentVersion})`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not check for updates");
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const t = window.setTimeout(() => {
+      void api
+        .checkForUpdates()
+        .then((info) => {
+          if (info.updateAvailable) {
+            showToast(
+              `Stash Desktop v${info.latestVersion} is available`,
+              "Download",
+              () => void openUrl(info.releaseUrl),
+            );
+          }
+        })
+        .catch(() => {
+          // silent background check
+        });
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [showToast]);
 
   useEffect(() => {
     if (!isTauri()) {
@@ -778,7 +853,9 @@ export function LibraryApp() {
           {specialView === "snippets" ? (
             <SnippetsView snippets={snippets} onToast={showToast} />
           ) : specialView === "vault" ? (
-            <VaultView vault={vault} onToast={showToast} />
+            <Suspense fallback={<div className="empty-state"><p className="mut">Loading Vault…</p></div>}>
+              <VaultView vault={vault} onToast={showToast} />
+            </Suspense>
           ) : (
             <>
               {filter !== "trash" && filter !== "archived" && (
@@ -1013,7 +1090,8 @@ export function LibraryApp() {
       </div>
 
       {detailClip && (
-        <DetailSheet
+        <Suspense fallback={null}>
+          <DetailSheet
           clip={detailClip}
           workspaces={workspaces}
           onClose={() => setDetailId(null)}
@@ -1036,6 +1114,7 @@ export function LibraryApp() {
           }}
           onToast={showToast}
         />
+        </Suspense>
       )}
 
       {tagModal && (
@@ -1117,44 +1196,92 @@ export function LibraryApp() {
       )}
 
       {importExport.open && (
-        <ImportExportSheet
-          open
-          initialTab={importExport.tab}
-          clips={clips}
-          onToast={showToast}
-          onClose={() => setImportExport((cur) => ({ ...cur, open: false }))}
-        />
+        <Suspense fallback={null}>
+          <ImportExportSheet
+            open
+            initialTab={importExport.tab}
+            clips={clips}
+            onToast={showToast}
+            onClose={() => setImportExport((cur) => ({ ...cur, open: false }))}
+          />
+        </Suspense>
       )}
 
-      <SettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        update={updateSettings}
-        clips={clips}
-        sampleCount={sampleCount}
-        onLoadSamples={async () => {
-          try {
-            const count = await api.loadSamples();
-            showToast(`Loaded ${count} sample clips`);
-          } catch (err) {
-            showToast(err instanceof Error ? err.message : "Couldn't load samples");
-          }
-        }}
-        onUnloadSamples={async () => {
-          try {
-            const count = await api.unloadSamples();
-            showToast(`Removed ${count} sample clip${count === 1 ? "" : "s"}`);
-          } catch (err) {
-            showToast(err instanceof Error ? err.message : "Couldn't unload samples");
-          }
-        }}
-        onClearHistory={clearHistory}
-        onEmptyTrash={emptyTrash}
-        onToast={showToast}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsSheet
+            open
+            onClose={() => setSettingsOpen(false)}
+            settings={settings}
+            update={updateSettings}
+            clips={clips}
+            sampleCount={sampleCount}
+            onLoadSamples={async () => {
+              try {
+                const count = await api.loadSamples();
+                showToast(`Loaded ${count} sample clips`);
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : "Couldn't load samples");
+              }
+            }}
+            onUnloadSamples={async () => {
+              try {
+                const count = await api.unloadSamples();
+                showToast(`Removed ${count} sample clip${count === 1 ? "" : "s"}`);
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : "Couldn't unload samples");
+              }
+            }}
+            onClearHistory={clearHistory}
+            onEmptyTrash={emptyTrash}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
       <HelpSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <CommandPalette
+        open={cmdkOpen}
+        onClose={() => setCmdkOpen(false)}
+        workspaces={workspaces}
+        tags={tagCounts}
+        snippets={snippets}
+        clips={filteredClips}
+        groupByType={groupByType}
+        layout={layout}
+        onSelectFilter={(f) => {
+          setSpecialView(null);
+          setFilter(f);
+          setTag(null);
+          setSource(null);
+          setSubSource(null);
+          setWorkspace(null);
+        }}
+        onSelectWorkspace={(id) => {
+          setSpecialView(null);
+          setWorkspace(id);
+          setFilter("all");
+          setTag(null);
+          setSource(null);
+          setSubSource(null);
+        }}
+        onSelectTag={(t) => selectTag(t)}
+        onSelectClip={(c) => openDetail(c)}
+        onCopySnippet={(s) => {
+          void api.copyText(s.body);
+          showToast(`Copied snippet “${s.title}”`);
+        }}
+        onOpenQuickPanel={openQuickPanel}
+        onToggleGroupByType={toggleGroupByType}
+        onSetLayout={(l) => setLayout(l)}
+        onCycleTheme={cycleTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenImportExport={() => setImportExport({ open: true, tab: "import" })}
+        onOpenVault={() => setSpecialView("vault")}
+        onOpenSnippets={() => setSpecialView("snippets")}
+        onCheckUpdates={() => void checkUpdatesWithToast()}
+      />
 
       <Sheet
         open={confirmState !== null}

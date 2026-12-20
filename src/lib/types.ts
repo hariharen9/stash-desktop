@@ -122,6 +122,37 @@ export interface TargetApp {
   window?: string;
 }
 
+export interface ClipFacets {
+  all: number;
+  saved: number;
+  pinned: number;
+  unsaved: number;
+  snoozed: number;
+  resurface: number;
+  link: number;
+  image: number;
+  code: number;
+  color: number;
+  text: number;
+  table: number;
+  files: number;
+  archived: number;
+  trash: number;
+  sampleCount: number;
+  tags: Array<{ tag: string; count: number }>;
+  sources: Array<{ sourceApp?: string | null; sourceWindow?: string | null; count: number }>;
+  workspaces: Array<{ workspaceId: string; count: number }>;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  publishedAt?: string | null;
+}
+
 export interface VaultStatus {
   exists: boolean;
   unlocked: boolean;
