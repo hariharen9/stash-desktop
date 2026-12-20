@@ -374,6 +374,8 @@ pub fn run() {
             commands::meta::show_main_window,
             commands::meta::show_panel,
             commands::meta::hide_panel,
+            commands::meta::open_file_path,
+            commands::meta::reveal_file_path,
             commands::meta::list_snippets,
             commands::meta::save_snippet,
             commands::meta::delete_snippet,

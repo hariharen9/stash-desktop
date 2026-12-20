@@ -1474,6 +1474,16 @@ export async function openUrl(url: string): Promise<void> {
   }
 }
 
+export async function openFilePath(path: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("open_file_path", { path });
+}
+
+export async function revealFilePath(path: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("reveal_file_path", { path });
+}
+
 export async function hideCurrentWindow(): Promise<void> {
   if (!isTauri()) return;
   try {

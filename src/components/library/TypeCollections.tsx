@@ -7,6 +7,7 @@ import {
   Copy,
   FileText,
   Folder,
+  FolderOpen,
   Globe,
   Image as ImageIcon,
   Palette,
@@ -14,7 +15,8 @@ import {
   StickyNote,
   Table2,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, openFilePath, revealFilePath } from "../../lib/api";
+import { highlightCodeToHtml } from "../../lib/codeHighlight";
 import {
   detectLanguage,
   detectLinkInfo,
@@ -413,8 +415,9 @@ export function TypeCollections({
                 {kind === "code" && (
                   <div className="tc-code-grid">
                     {items.map((clip) => {
-                      const lang = detectLanguage(clip.text) ?? "code";
+                      const lang = detectLanguage(clip.text);
                       const preview = clip.text.split("\n").slice(0, 6).join("\n");
+                      const html = highlightCodeToHtml(preview, lang, "");
                       return (
                         <div
                           key={clip.id}
@@ -427,7 +430,7 @@ export function TypeCollections({
                           }}
                         >
                           <div className="tc-code-bar">
-                            <span className="lang-pill">{lang}</span>
+                            <span className="lang-pill">{lang ?? "code"}</span>
                             <span className="tc-code-title truncate">
                               {clip.title || clip.sourceWindow || "Snippet"}
                             </span>
@@ -444,7 +447,12 @@ export function TypeCollections({
                               <Copy size={12} /> Copy
                             </button>
                           </div>
-                          <pre className="tc-code-pre">{preview}</pre>
+                          <pre className="tc-code-pre">
+                            <code
+                              className={`hljs${lang ? ` language-${lang}` : ""}`}
+                              dangerouslySetInnerHTML={{ __html: html }}
+                            />
+                          </pre>
                         </div>
                       );
                     })}
@@ -602,17 +610,41 @@ export function TypeCollections({
                                 <span className="mono small mut truncate">{dir}</span>
                               )}
                             </div>
-                            <button
-                              type="button"
-                              className="btn tiny"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onCopy(clip);
-                              }}
-                              title="Copy file paths"
-                            >
-                              <Copy size={11} />
-                            </button>
+                            <div className="file-actions">
+                              <button
+                                type="button"
+                                className="btn tiny"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void openFilePath(path);
+                                }}
+                                title="Open file"
+                              >
+                                <ArrowUpRight size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn tiny"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void revealFilePath(path);
+                                }}
+                                title="Show in folder"
+                              >
+                                <FolderOpen size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn tiny"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onCopy(clip);
+                                }}
+                                title="Copy file paths"
+                              >
+                                <Copy size={11} />
+                              </button>
+                            </div>
                           </div>
                         );
                       }),

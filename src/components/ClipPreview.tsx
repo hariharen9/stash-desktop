@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Eye, EyeOff, FileText, Folder, Loader2, Lock, Timer } from "lucide-react";
-import { api } from "../lib/api";
+import {
+  ArrowUpRight,
+  Check,
+  Eye,
+  EyeOff,
+  FileText,
+  Folder,
+  FolderOpen,
+  Loader2,
+  Lock,
+  Timer,
+} from "lucide-react";
+import { api, openFilePath, revealFilePath } from "../lib/api";
 import { useInView } from "../hooks/useInView";
 import { highlightCodeToHtml } from "../lib/codeHighlight";
 import { getClipThumbnail } from "../lib/thumbnails";
@@ -145,9 +156,18 @@ function FilesPreview({
   compact?: boolean;
 }) {
   const list = files ?? [];
+  const [err, setErr] = useState<string | null>(null);
   if (list.length === 0) {
     return <div className="clip-text">No files</div>;
   }
+  const runFileAction = async (fn: () => Promise<void>) => {
+    setErr(null);
+    try {
+      await fn();
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
   return (
     <div className={`files-preview${compact ? " compact" : ""}`}>
       {list.map((path, i) => {
@@ -162,9 +182,34 @@ function FilesPreview({
               <span className="file-name">{name}</span>
               {dir && <span className="file-dir mono small">{dir}</span>}
             </div>
+            <div className="file-actions">
+              <button
+                type="button"
+                className="btn tiny"
+                title="Open file"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void runFileAction(() => openFilePath(path));
+                }}
+              >
+                <ArrowUpRight size={12} /> {!compact && "Open"}
+              </button>
+              <button
+                type="button"
+                className="btn tiny"
+                title="Show in folder"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void runFileAction(() => revealFilePath(path));
+                }}
+              >
+                <FolderOpen size={12} /> {!compact && "Reveal"}
+              </button>
+            </div>
           </div>
         );
       })}
+      {err && <div className="file-err">{err}</div>}
       {list.length > 1 && (
         <div className="table-caption">{list.length} items copied together</div>
       )}

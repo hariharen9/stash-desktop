@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  ArrowUp,
   FolderKanban,
   Pin,
   Plus,
@@ -54,6 +55,7 @@ import { SourceIcon } from "./icons";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { LibrarySidebar, type SpecialView } from "./library/LibrarySidebar";
 import { LibraryTable } from "./library/LibraryTable";
+import { MasonryGrid } from "./library/MasonryGrid";
 import { TypeCollections } from "./library/TypeCollections";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
@@ -101,6 +103,8 @@ export function LibraryApp() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("recent");
   const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const contentRef = useRef<HTMLElement>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const [groupByType, setGroupByType] = useState<boolean>(() => {
     try {
       return localStorage.getItem("stash:groupByType") === "1";
@@ -763,7 +767,14 @@ export function LibraryApp() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        <main className="lib-content">
+        <main
+          ref={contentRef}
+          className="lib-content"
+          onScroll={(e) => {
+            const top = e.currentTarget.scrollTop;
+            setShowBackToTop((prev) => (top > 320) !== prev ? top > 320 : prev);
+          }}
+        >
           {specialView === "snippets" ? (
             <SnippetsView snippets={snippets} onToast={showToast} />
           ) : specialView === "vault" ? (
@@ -940,10 +951,10 @@ export function LibraryApp() {
                         </h2>
                         <span className="mut small">{group.items.length}</span>
                       </div>
-                      <div className="bento-grid">
-                        {group.items.map((clip) => (
+                      <MasonryGrid
+                        items={group.items}
+                        renderItem={(clip) => (
                           <ClipCard
-                            key={clip.id}
                             clip={clip}
                             query={query}
                             workspaceName={
@@ -964,8 +975,8 @@ export function LibraryApp() {
                             onSourceClick={selectSource}
                             onToggleCheckbox={toggleCheckbox}
                           />
-                        ))}
-                      </div>
+                        )}
+                      />
                     </section>
                   ))}
                 </div>
@@ -987,6 +998,18 @@ export function LibraryApp() {
             </>
           )}
         </main>
+        <button
+          type="button"
+          className={`back-to-top${showBackToTop ? " show" : ""}`}
+          onClick={() =>
+            contentRef.current?.scrollTo({ top: 0, behavior: "smooth" })
+          }
+          title="Back to top"
+          aria-label="Back to top"
+          tabIndex={showBackToTop ? 0 : -1}
+        >
+          <ArrowUp size={17} strokeWidth={2.5} />
+        </button>
       </div>
 
       {detailClip && (

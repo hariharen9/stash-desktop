@@ -5,6 +5,7 @@ use crate::models::{ImportItem, ImportResult, Snippet, Workspace};
 use crate::seed;
 use crate::state::AppState;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub fn show_main_window(app: AppHandle) {
@@ -157,4 +158,26 @@ pub fn unload_samples(app: AppHandle, state: State<'_, AppState>) -> Result<usiz
     emit_meta_changed(&app);
     emit_changed(&app);
     Ok(count)
+}
+
+#[tauri::command]
+pub fn open_file_path(app: AppHandle, path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.exists() {
+        return Err("File no longer exists at that path".into());
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_file_path(app: AppHandle, path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.exists() {
+        return Err("File no longer exists at that path".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| e.to_string())
 }
