@@ -496,8 +496,8 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
     }
     case "check_for_updates": {
       const info: UpdateInfo = {
-        currentVersion: "0.4.0",
-        latestVersion: "0.4.0",
+        currentVersion: "0.4.1",
+        latestVersion: "0.4.1",
         updateAvailable: false,
         releaseUrl: "https://github.com/hariharen9/stash-desktop/releases/latest",
         releaseNotes: "",
