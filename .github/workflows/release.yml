@@ -93,10 +93,17 @@ jobs:
           releaseBody: |
             See the assets below to download installers and portable builds for **macOS (Apple Silicon & Intel)**, **Linux (AppImage, deb, rpm)**, and **Windows (MSI, NSIS setup, portable exe)**.
 
-            > **Note (unsigned builds):** On macOS, if Gatekeeper blocks opening an unsigned build, right-click the app → **Open**, or run: `xattr -cr "/Applications/Stash Desktop.app"`.
+            > **Note (unsigned builds):** macOS builds are ad-hoc signed but not Developer ID notarized. If Gatekeeper warns that the app cannot be checked for malicious software, right-click the app → **Open**, or run: `xattr -cr "/Applications/Stash Desktop.app"`.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Verify macOS bundle signature
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          APP_DIR="src-tauri/target/${{ matrix.rust-target }}/release/bundle/macos"
+          codesign --verify --deep --strict --verbose=2 "${APP_DIR}/Stash Desktop.app"
 
       - name: Package and upload Windows portable executable
         if: matrix.platform == 'windows-latest'

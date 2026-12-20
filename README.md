@@ -167,6 +167,15 @@ npm run build       # Typecheck + production frontend bundle
 npm run desktop:build  # Tauri release bundles (MSI/NSIS, DMG, AppImage/deb/rpm)
 ```
 
+### Installing unsigned macOS builds
+Release builds are ad-hoc signed so the bundle itself is valid, but they are **not** Developer ID signed or notarized. On a downloaded build, macOS Gatekeeper may still say it cannot check the app for malicious software. Right-click the app → **Open**, or remove the download quarantine:
+
+```bash
+xattr -cr "/Applications/Stash Desktop.app"
+```
+
+Signing + notarization requires an Apple Developer ID and is not configured in the public release workflow.
+
 ### Data location
 Stored in the OS app-data directory for `space.hariharen.stash`:
 - `stash.db` — SQLite database
