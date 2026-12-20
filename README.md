@@ -9,6 +9,31 @@ A native, local-first clipboard manager and information library for Windows, mac
 
 ---
 
+## ⚡ Install / Update
+
+One command downloads the latest GitHub Release and installs or updates Stash Desktop automatically:
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/hariharen9/stash-desktop/main/install.ps1 | iex
+```
+
+**macOS & Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/hariharen9/stash-desktop/main/install.sh | bash
+```
+
+<details>
+<summary>Installer options</summary>
+
+- **Windows (`./install.ps1`):** `-Version v0.4.0` (pin version), `-Portable` (install portable `.exe` to `%LOCALAPPDATA%\Stash Desktop`), `-Interactive` (show installer UI), `-DryRun`.
+- **macOS & Linux (`./install.sh`):** `--version v0.4.0`, `--portable` (macOS zip / Linux AppImage), `--appimage` (Linux install to `~/.local/bin` without `sudo`), `--dry-run`.
+- On macOS, the script automatically removes the quarantine flag (`xattr -cr`) so ad-hoc signed builds launch cleanly.
+
+</details>
+
+---
+
 ## ✨ What it does
 
 ### Clipboard capture engine
@@ -21,7 +46,8 @@ A native, local-first clipboard manager and information library for Windows, mac
 - **Sensitive firewall** masks detected API keys, JWTs, private keys, and password assignments behind a reveal button; password managers are ignored by default (1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, Enpass, Keeper, NordPass, Keychain Access). Optional **auto-clear** clears sensitive text from the OS clipboard after 30s and auto-expires unsaved sensitive clips after 60s.
 - **Per-app ignore rules** configurable in Settings.
 - **Edge-case guards**: empty/whitespace copies ignored, text over 2 MB skipped with a toast, images over ~40 MP skipped, and Stash's own clipboard writes are suppressed so pastes never loop back into history.
-- **Rich detection**: 14+ link kinds (YouTube with timestamps, GitHub, X, Reddit, HN, Stack Overflow, npm, PyPI, Spotify, Vimeo, Figma, Wikipedia, PDFs, images), syntax-highlighted code blocks (`highlight.js`), TSV table preview, file-list previews, clickable `- [ ]` checklists, and color swatches with one-click HEX/RGB/HSL conversion.
+- **Rich detection**: 14+ link kinds (YouTube with timestamps, GitHub, X, Reddit, HN, Stack Overflow, npm, PyPI, Spotify, Vimeo, Figma, Wikipedia, PDFs, images), syntax-highlighted code blocks (`highlight.js`), TSV table preview, file-list previews with **Open** / **Reveal in folder**, clickable `- [ ]` checklists, and color swatches with one-click HEX/RGB/HSL conversion.
+- **Smart Clips (14 sub-types)**: zero-migration client-side detection with bespoke interactive card previews — **JWT** (decoded payload & expiry), **CLI commands** (terminal card + destructive command warning), **`.env`** (key/value list with secret masking & reveal toggle), **UUID** (v7 embedded timestamp), **Cron** (plain-English schedule), **GPS coordinates** (Google Maps & OpenStreetMap links), **IPv4/IPv6/CIDR** (scope badge), **Unix / ISO-8601 timestamps**, **Email** (`mailto:`), **Phone** (`tel:`), **Regex** (flag pills), **SemVer**, **JSON** (keys/depth/minified stats), and safe React **Markdown** preview.
 - **Paste plain vs rich**: `Enter` pastes rich content (text + HTML + RTF, or files) when available; `Shift+Enter` or Smart Paste pastes plain text.
 - **Smart Paste**: remembers the previously focused app/window, shows a target-app chip, prefers plain text in terminals/editors/spreadsheets, and reorders transforms for the target app.
 - **Zero-setup native OCR**: extracts text from images and screenshots automatically using built-in **Windows Media OCR** on Windows and **macOS Vision** on macOS — with **Tesseract CLI** as the Linux/fallback engine. Engine availability is cached per process and displayed in Settings; OCR text is indexed in SQLite FTS5 for search.
@@ -34,7 +60,7 @@ A native, local-first clipboard manager and information library for Windows, mac
 - **Workspaces**: create/rename/delete workspaces, assign clips, and filter the library by workspace.
 - **Snooze & Resurface**: snooze until Tomorrow / This weekend / Next Monday or pick a custom date/time; due items resurface at the top, and a **Resurface** view surfaces older saved clips.
 - **Import/export**: Import auto-detects **Stash JSON**, **browser bookmarks HTML** (Chrome/Firefox/Safari/Edge), **Pocket / Raindrop CSV or HTML**, and **Markdown/text links**, with duplicate skipping and optional link enrichment. Export to **Stash JSON**, **Bookmarks HTML**, **CSV**, or **Markdown** (save to Downloads or copy to clipboard).
-- **Sample pack (Settings → Sample pack)**: One-click **Load / Reload / Unload sample pack** flagged with `is_seed` (25 sample clips, 3 workspaces, 4 snippets, generated images) without touching your own clips.
+- **Sample pack (Settings → Sample pack)**: One-click **Load / Reload / Unload sample pack** flagged with `is_seed` (39 sample clips showcasing every kind and all 14 smart clip types with real general URLs, 3 workspaces, 4 snippets, generated images) without touching your own clips.
 
 ### Quick Panel — the hero surface
 - Press **`Ctrl/⌘ + Shift + Space`** from anywhere to open a frameless, always-on-top panel positioned near the cursor.
@@ -47,7 +73,9 @@ A native, local-first clipboard manager and information library for Windows, mac
 
 ### Library — the information layer
 - **History vs Saved**: unsaved history can auto-expire, be capped by **max history items**, or be cleared without touching saved/pinned clips.
-- **Responsive bento grid & table view** grouped by Pinned / Today / Yesterday / date.
+- **Left-to-right Masonry Grid & Table view**: cards flow naturally newest-first across rows with zero dead vertical gaps, adaptive column count (1–4 columns), and smooth scrolling — grouped by Pinned / Today / Yesterday / date.
+- **By type Collection view**: dedicated persistent toggle (separate from Sort) with a quick-filter pill bar and 7 distinct collapsible shelves — **Clips Board** (masonry + smart clips), **Links Deck**, **Media Bin**, **Palette Strip**, **Code Shelf** (syntax-highlighted), **Data Ledger**, and **File Crate** (with **Open** & **Reveal in folder**).
+- **Refined dark mode & QoL**: ground-up dark theme with semantic border/shadow tokens, uniform `38px` header toolbar, floating **Back to top** button, and expanded 6-tab **Settings** with an **About** section.
 - **Multi-select & bulk actions**: select clips via checkbox (or `Shift+click`) in both card and table views to **tag**, **move to workspace**, **archive/unarchive**, **move to Vault**, or **trash/restore** with undo via a floating action bar.
 - **Redesigned Clip Details sheet**:
   - Top action bar with `KindBadge`, Smart Source chip, usage stats, **`Copy`**, **`Plain`**, **`Open`**, Pin, Save, and Archive.
@@ -89,8 +117,10 @@ stash-desktop/
 │  ├─ components/
 │  │  ├─ library/
 │  │  │  ├─ LibrarySidebar.tsx    # Filters, Tag management, Smart Sources, Workspaces, Vault
-│  │  │  ├─ LibraryHeader.tsx     # Search, sort, card/table toggle, Quick Panel & actions
-│  │  │  ├─ ClipCard.tsx          # Bento card with Smart Source chip & selection checkbox
+│  │  │  ├─ LibraryHeader.tsx     # Search, sort, By type toggle, card/table, Quick Panel
+│  │  │  ├─ ClipCard.tsx          # Masonry card with Smart Source & Smart Clip pills
+│  │  │  ├─ MasonryGrid.tsx       # Left-to-right responsive multi-column masonry
+│  │  │  ├─ TypeCollections.tsx   # By type shelves (Clips Board, Links Deck, Media Bin…)
 │  │  │  ├─ LibraryTable.tsx      # Table view with multi-select
 │  │  │  └─ BulkActionBar.tsx     # Floating multi-select action bar
 │  │  ├─ panel/
@@ -101,10 +131,11 @@ stash-desktop/
 │  │  ├─ LibraryApp.tsx           # Library state & orchestration
 │  │  ├─ QuickPanel.tsx           # Quick Panel state & keyboard navigation
 │  │  ├─ DetailSheet.tsx          # Tabbed clip details (Organize / Transform / Info & Safety)
-│  │  ├─ ClipPreview.tsx          # Rich renderer per clip kind
+│  │  ├─ ClipPreview.tsx          # Rich renderer per clip kind + Open/Reveal file actions
+│  │  ├─ SmartClipCardPreview.tsx # Interactive previews for 14 smart clip sub-types
 │  │  ├─ VaultView.tsx / VaultPanel.tsx
 │  │  ├─ SnippetsView.tsx
-│  │  ├─ SettingsSheet.tsx        # Appearance, capture, auto-tag presets, native OCR status
+│  │  ├─ SettingsSheet.tsx        # 6-tab settings + About section + native OCR status
 │  │  ├─ ImportExportSheet.tsx
 │  │  ├─ HelpSheet.tsx
 │  │  ├─ icons.tsx                # Kind, status, filter, link & Smart Source icons
@@ -116,6 +147,7 @@ stash-desktop/
 │  ├─ lib/
 │  │  ├─ api.ts                   # Typed Tauri IPC bridge + localStorage mock backend
 │  │  ├─ sources.ts               # Smart Sources parser, aliases & grouping
+│  │  ├─ smartClip.ts             # 14-type Smart Clip detection & parsers
 │  │  ├─ search.ts                # Filtering, sorting, synonyms, snooze/resurface
 │  │  ├─ smartPaste.ts            # Target-app classification & transform ordering
 │  │  ├─ transform.ts             # Transform catalog & content-aware suggestions
@@ -135,7 +167,7 @@ stash-desktop/
       │  ├─ mod.rs                # Shared helpers (emit, suppress, prune, auto-paste)
       │  ├─ clips.rs              # CRUD, paged FTS5 search, paste, OCR, enrich, tag rename/delete
       │  ├─ vault.rs              # Vault setup/unlock/lock, CRUD, on-demand image fetch, move
-      │  ├─ meta.rs               # Snippets, workspaces, import/export, samples, window cmds
+      │  ├─ meta.rs               # Snippets, workspaces, import/export, samples, open/reveal file cmds
       │  └─ settings.rs           # Settings, live hotkey validation/rollback, autostart
       ├─ lib.rs                   # Window lifecycle, tray, global shortcut, builder wiring
       ├─ watcher.rs               # Clipboard polling, dedupe, URL normalization, OCR/enrich triggers
@@ -147,6 +179,8 @@ stash-desktop/
       ├─ models.rs                # Serializable structs
       ├─ seed.rs                  # Sample pack generator/unloader
       └─ state.rs                 # Shared AppState
+├─ install.ps1                    # One-command Windows installer/updater
+└─ install.sh                     # One-command macOS & Linux installer/updater
 ```
 
 ---
@@ -228,6 +262,14 @@ In the library, click any card for the detail sheet, `Shift+click` or use checkb
 
 ## 🗺️ Roadmap
 
+**Shipped in v0.4.0**
+- **Smart Clips (14 sub-types)** with interactive previews (JWT, CLI + danger badges, `.env` secret masking, UUID v7, Cron, GPS, IP, timestamps, email, phone, regex, SemVer, JSON stats, safe Markdown)
+- **Left-to-right Masonry Grid** with smooth scrolling and zero dead vertical gaps
+- **By type Collection view** with quick-filter pill bar and 7 distinct shelves (**Clips Board**, **Links Deck**, **Media Bin**, **Palette Strip**, **Code Shelf** with syntax highlighting, **Data Ledger**, **File Crate**)
+- **Open & Reveal in folder** for copied file clips across cards, Detail Sheet, and File Crate
+- Redesigned **dark mode**, expanded **6-tab Settings + About**, uniform header toolbar, **Back to top** button, and updated **39-clip sample pack**
+- macOS/Linux focus-restore & screen-lock polish, plus one-command `install.ps1` / `install.sh` installers
+
 **Shipped in v0.2.0**
 - Tauri 2 tray-first shell, lazy webview creation, configurable global shortcut, launch at login, cursor-positioned Quick Panel, tightened CSP
 - Native clipboard watcher (text, rich HTML/RTF, images, files/folders, tables, colors), normalized URL dedupe, sensitive firewall + auto-clear/expiry, ignore apps, retention & max-history cap
@@ -242,7 +284,6 @@ In the library, click any card for the detail sheet, `Shift+click` or use checkb
 **Next**
 - Command Palette (`Ctrl/⌘+K`) & saved/smart sidebar filters
 - Full SQL-backed sidebar facet counts (eliminate remaining `list_clips()` fetch)
-- macOS/Linux previous-app focus restore before auto-paste & macOS screen-lock detection
 - Auto-updater (`tauri-plugin-updater`) wired to GitHub Releases
 - Frontend bundle code-splitting (lazy-load `VaultView`, `SettingsSheet`, `ImportExportSheet`, `highlight.js`)
 - Local semantic/image embeddings search
