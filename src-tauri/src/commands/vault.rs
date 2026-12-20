@@ -499,7 +499,7 @@ pub fn vault_paste_item(
             return Err(e.to_string());
         }
         if payload.sensitive && settings.auto_clear_sensitive {
-            watcher::schedule_sensitive_clear(hash);
+            watcher::schedule_sensitive_clear(hash, settings.sensitive_clear_seconds);
         }
     }
     drop(clipboard);

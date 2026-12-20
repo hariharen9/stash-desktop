@@ -233,24 +233,28 @@ export function QuickPanel({
       const auto = settings.autoPaste && !keepOpen;
       try {
         const smartPlain = prefersPlainText(targetApp?.app);
-        const plain = Boolean(opts?.plain) || smartPlain;
+        const plain = Boolean(opts?.plain) || smartPlain || settings.defaultPastePlain;
         await api.pasteClip(clip.id, plain, auto);
         showToast(
           keepOpen || !isTauri()
             ? "Copied to clipboard"
             : auto
               ? plain
-                ? smartPlain && !opts?.plain
+                ? smartPlain && !opts?.plain && !settings.defaultPastePlain
                   ? `Pasted plain (smart for ${targetApp?.app})`
                   : "Pasted as plain text"
                 : "Pasted"
               : "Copied — press Ctrl/Cmd+V",
         );
+        if (keepOpen && settings.panelCloseOnCopy) {
+          if (isTauri()) void api.hidePanel();
+          else onClose?.();
+        }
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Couldn't paste");
       }
     },
-    [settings.autoPaste, targetApp?.app, showToast],
+    [settings.autoPaste, settings.defaultPastePlain, settings.panelCloseOnCopy, targetApp?.app, showToast, onClose],
   );
 
   const handlePasteSelected = useCallback(

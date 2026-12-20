@@ -115,8 +115,13 @@ fn build_panel_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Position the Quick Panel near the cursor, clamped to the active monitor.
-fn position_panel(panel: &WebviewWindow) {
+/// Position the Quick Panel near the cursor (or centered if configured),
+/// clamped to the active monitor.
+fn position_panel(panel: &WebviewWindow, mode: &str) {
+    if mode == "center" {
+        let _ = panel.center();
+        return;
+    }
     let cursor = match panel.cursor_position() {
         Ok(p) => p,
         Err(_) => {
@@ -185,8 +190,9 @@ pub(crate) fn show_panel_now(app: &AppHandle) {
         window: window_title,
     });
 
+    let panel_mode = { state.settings.lock().unwrap().panel_position.clone() };
     if let Some(panel) = app.get_webview_window("panel") {
-        position_panel(&panel);
+        position_panel(&panel, &panel_mode);
         *state.panel_shown_at.lock().unwrap() = Some(Instant::now());
         let _ = panel.show();
         let _ = panel.set_focus();
@@ -199,7 +205,7 @@ pub(crate) fn show_panel_now(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let res = build_panel_window(&app).map(|panel| {
-            position_panel(&panel);
+            position_panel(&panel, &panel_mode);
             *app.state::<AppState>().panel_shown_at.lock().unwrap() = Some(Instant::now());
             let _ = panel.show();
             let _ = panel.set_focus();

@@ -16,6 +16,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 pub const VERIFIER_TEXT: &str = "stash-vault-v1";
+#[allow(dead_code)]
 pub const AUTO_LOCK_SECS: u64 = 5 * 60;
 pub const VAULT_TRASH_DAYS: i64 = 30;
 const SALT_BYTES: usize = 16;
@@ -577,9 +578,17 @@ pub fn spawn_vault_auto_lock(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(15));
         let state = app.state::<AppState>();
+        let idle_mins = {
+            state
+                .settings
+                .lock()
+                .unwrap()
+                .vault_auto_lock_minutes
+                .clamp(1, 240) as u64
+        };
         let mut session = state.vault.lock().unwrap();
         if session.is_unlocked() {
-            let idle = session.last_activity.elapsed() >= Duration::from_secs(AUTO_LOCK_SECS);
+            let idle = session.last_activity.elapsed() >= Duration::from_secs(idle_mins * 60);
             let screen_locked = platform::is_screen_locked();
             if idle || screen_locked {
                 session.clear();

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -86,7 +87,7 @@ function groupClips(
 
 export function LibraryApp() {
   const { clips, snippets, workspaces } = useStashData();
-  const { settings, update: updateSettings } = useStashSettings();
+  const { settings, loaded: settingsLoaded, update: updateSettings } = useStashSettings();
   const { toast, showToast, dismissToast } = useToast();
   const vault = useVault();
 
@@ -99,6 +100,14 @@ export function LibraryApp() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("recent");
   const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const appliedDefaultsRef = useRef(false);
+
+  useEffect(() => {
+    if (!settingsLoaded || appliedDefaultsRef.current) return;
+    appliedDefaultsRef.current = true;
+    setSort(settings.defaultSort);
+    setLayout(settings.defaultLayout);
+  }, [settingsLoaded, settings.defaultSort, settings.defaultLayout]);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);

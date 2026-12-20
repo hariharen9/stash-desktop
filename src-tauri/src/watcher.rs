@@ -23,7 +23,8 @@ pub const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 /// Unsaved sensitive clips expire after 60 seconds when auto-clear is enabled.
 pub const SENSITIVE_TTL_MS: i64 = 60_000;
-/// Sensitive clipboard content is cleared after 30 seconds if still present.
+/// Sensitive clipboard content default clear delay (fallback).
+#[allow(dead_code)]
 const SENSITIVE_CLEAR_DELAY: Duration = Duration::from_secs(30);
 /// How long our own clipboard write suppression remains valid.
 const SUPPRESS_TTL: Duration = Duration::from_secs(3);
@@ -137,9 +138,10 @@ fn consume_suppress(state: &AppState, hash: &str) -> bool {
 }
 
 /// Clear the OS clipboard after a delay if it still holds this sensitive text.
-pub fn schedule_sensitive_clear(hash: String) {
+pub fn schedule_sensitive_clear(hash: String, delay_secs: i64) {
+    let delay = Duration::from_secs(delay_secs.clamp(5, 600) as u64);
     std::thread::spawn(move || {
-        std::thread::sleep(SENSITIVE_CLEAR_DELAY);
+        std::thread::sleep(delay);
         if let Ok(clipboard) = ClipboardContext::new() {
             if let Ok(current) = clipboard.get_text() {
                 let current_hash = format!("txt:{}", sha256_hex(current.as_bytes()));
@@ -275,13 +277,20 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         continue;
                     }
 
-                    if text.len() > MAX_TEXT_BYTES {
+                    let max_bytes = (settings.max_text_kb.clamp(32, 10_240) as usize) * 1024;
+                    if text.len() > max_bytes {
                         let _ = app.emit(
                             "clipboard-skipped",
-                            "Text clip is too large (over 2 MB) — not recorded",
+                            format!("Text clip is too large (over {} KB) — not recorded", settings.max_text_kb.clamp(32, 10_240)),
                         );
                         continue;
                     }
+
+                    let (html, rtf) = if settings.capture_rich_formats {
+                        (html, rtf)
+                    } else {
+                        (None, None)
+                    };
 
                     let sensitive = platform::is_sensitive(&text);
                     if sensitive && settings.ignore_sensitive {
@@ -339,9 +348,12 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                         crate::prune_state(&state);
                         let _ = app.emit("clips-changed", ());
                         if sensitive && settings.auto_clear_sensitive {
-                            schedule_sensitive_clear(hash);
+                            schedule_sensitive_clear(hash, settings.sensitive_clear_seconds);
                         }
-                        if is_link && (clip.title.is_none() || (!duplicate && clip.loading)) {
+                        if settings.enrich_links
+                            && is_link
+                            && (clip.title.is_none() || (!duplicate && clip.loading))
+                        {
                             metadata::spawn_enrich(app.clone(), clip.id, text);
                         }
                         if tick % 50 == 0 {
@@ -350,6 +362,9 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                     }
                 }
                 Captured::Files(files) => {
+                    if !settings.capture_files {
+                        continue;
+                    }
                     let hash = format!("files:{}", sha256_hex(files.join("\n").as_bytes()));
                     if seq.is_none() && last_polled_hash.as_deref() == Some(hash.as_str()) {
                         continue;
@@ -420,6 +435,9 @@ pub fn spawn_clipboard_watcher(app: AppHandle) {
                     height,
                     rgba,
                 } => {
+                    if !settings.capture_images {
+                        continue;
+                    }
                     let hash = format!("img:{}", sha256_hex(&rgba));
                     if seq.is_none() && last_polled_hash.as_deref() == Some(hash.as_str()) {
                         continue;

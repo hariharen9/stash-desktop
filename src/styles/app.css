@@ -3199,3 +3199,64 @@ button.tag-pill:hover {
   border-radius: 12px;
   box-shadow: 4px 4px 0 var(--bd);
 }
+
+/* ------------------------------------------------------------------ */
+/* Tabbed SettingsSheet layout                                        */
+/* ------------------------------------------------------------------ */
+.set-layout {
+  display: grid;
+  grid-template-columns: 185px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.set-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: sticky;
+  top: 0;
+}
+.set-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+  text-align: left;
+}
+.set-nav-item:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+.set-nav-item.active {
+  color: var(--on);
+  background: var(--ac);
+  border-color: var(--bd);
+  box-shadow: 2px 2px 0 var(--bd);
+}
+.set-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .set-layout {
+    grid-template-columns: 1fr;
+  }
+  .set-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    position: static;
+  }
+  .set-nav-item {
+    width: auto;
+  }
+}

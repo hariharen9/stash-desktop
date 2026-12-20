@@ -131,10 +131,58 @@ pub struct Settings {
     pub keyword_tag_rules: Vec<KeywordTagRule>,
     #[serde(default = "default_true")]
     pub ocr_enabled: bool,
+    #[serde(default = "default_true")]
+    pub capture_images: bool,
+    #[serde(default = "default_true")]
+    pub capture_files: bool,
+    #[serde(default = "default_true")]
+    pub capture_rich_formats: bool,
+    #[serde(default = "default_true")]
+    pub enrich_links: bool,
+    #[serde(default = "default_max_text_kb")]
+    pub max_text_kb: i64,
+    #[serde(default = "default_sensitive_clear_seconds")]
+    pub sensitive_clear_seconds: i64,
+    #[serde(default)]
+    pub default_paste_plain: bool,
+    #[serde(default)]
+    pub panel_close_on_copy: bool,
+    #[serde(default = "default_panel_position")]
+    pub panel_position: String,
+    #[serde(default = "default_vault_auto_lock_minutes")]
+    pub vault_auto_lock_minutes: i64,
+    #[serde(default = "default_sort")]
+    pub default_sort: String,
+    #[serde(default = "default_layout")]
+    pub default_layout: String,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_max_text_kb() -> i64 {
+    2048
+}
+
+fn default_sensitive_clear_seconds() -> i64 {
+    30
+}
+
+fn default_panel_position() -> String {
+    "cursor".into()
+}
+
+fn default_vault_auto_lock_minutes() -> i64 {
+    5
+}
+
+fn default_sort() -> String {
+    "recent".into()
+}
+
+fn default_layout() -> String {
+    "cards".into()
 }
 
 impl Default for Settings {
@@ -164,6 +212,18 @@ impl Default for Settings {
             domain_tag_rules: Vec::new(),
             keyword_tag_rules: Vec::new(),
             ocr_enabled: true,
+            capture_images: true,
+            capture_files: true,
+            capture_rich_formats: true,
+            enrich_links: true,
+            max_text_kb: 2048,
+            sensitive_clear_seconds: 30,
+            default_paste_plain: false,
+            panel_close_on_copy: false,
+            panel_position: "cursor".into(),
+            vault_auto_lock_minutes: 5,
+            default_sort: "recent".into(),
+            default_layout: "cards".into(),
         }
     }
 }

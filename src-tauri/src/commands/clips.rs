@@ -120,7 +120,7 @@ pub fn create_clip(
         db::update_clip(&conn, &clip.id, patch)?
     };
     let final_clip = updated.unwrap_or(clip);
-    if is_link && final_clip.title.is_none() {
+    if settings.enrich_links && is_link && final_clip.title.is_none() {
         metadata::spawn_enrich(app.clone(), final_clip.id.clone(), text);
     }
     prune_state(&state);
@@ -303,7 +303,7 @@ pub fn paste_clip(
             return Err(e.to_string());
         }
         if clip.sensitive && settings.auto_clear_sensitive {
-            watcher::schedule_sensitive_clear(hash.clone());
+            watcher::schedule_sensitive_clear(hash.clone(), settings.sensitive_clear_seconds);
         }
         suppress_hash = hash;
     }
@@ -350,7 +350,7 @@ pub fn paste_text(
     }
     drop(clipboard);
     if sensitive && settings.auto_clear_sensitive {
-        watcher::schedule_sensitive_clear(hash);
+        watcher::schedule_sensitive_clear(hash, settings.sensitive_clear_seconds);
     }
     maybe_auto_paste(&app, &state, auto);
     Ok(())

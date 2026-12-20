@@ -180,6 +180,18 @@ export interface Settings {
   domainTagRules: DomainTagRule[];
   keywordTagRules: KeywordTagRule[];
   ocrEnabled: boolean;
+  captureImages: boolean;
+  captureFiles: boolean;
+  captureRichFormats: boolean;
+  enrichLinks: boolean;
+  maxTextKb: number;
+  sensitiveClearSeconds: number;
+  defaultPastePlain: boolean;
+  panelCloseOnCopy: boolean;
+  panelPosition: "cursor" | "center";
+  vaultAutoLockMinutes: number;
+  defaultSort: "recent" | "oldest" | "used" | "az";
+  defaultLayout: "cards" | "table";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -207,6 +219,18 @@ export const DEFAULT_SETTINGS: Settings = {
   domainTagRules: [],
   keywordTagRules: [],
   ocrEnabled: true,
+  captureImages: true,
+  captureFiles: true,
+  captureRichFormats: true,
+  enrichLinks: true,
+  maxTextKb: 2048,
+  sensitiveClearSeconds: 30,
+  defaultPastePlain: false,
+  panelCloseOnCopy: false,
+  panelPosition: "cursor",
+  vaultAutoLockMinutes: 5,
+  defaultSort: "recent",
+  defaultLayout: "cards",
 };
 
 export type ViewFilter =
