@@ -10,13 +10,15 @@ export interface LinkKindInfo {
   ghRepo?: { owner: string; repo: string };
 }
 
-const URL_RE = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
+const URL_RE = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,24}(\/\S*)?$/i;
+const JWT_LIKE_RE = /^eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+$/;
 const COLOR_RE =
   /^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|hsla?\(\s*\d{1,3}\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/i;
 
 export function isUrl(input: string): boolean {
   const s = input.trim();
-  return s.length > 0 && !/\s/.test(s) && URL_RE.test(s);
+  if (!s || /\s/.test(s) || JWT_LIKE_RE.test(s)) return false;
+  return URL_RE.test(s);
 }
 
 export function normalizeUrl(input: string): string {
@@ -201,7 +203,13 @@ export function detectLanguage(text: string): string | null {
   }
   if (/^\s*(def |import |from \w+ import|class \w+.*:)/m.test(t)) return "python";
   if (/\b(fn |let mut |pub fn |use \w+::|impl )\b/.test(t)) return "rust";
-  if (/<\/?[a-z][\w-]*(\s[^>]*)?>/i.test(t) && /<[a-z]/i.test(t)) return "html";
+  const hasRealHtml =
+    /<!doctype html/i.test(t) ||
+    /<\/[a-z][\w-]*>/i.test(t) ||
+    /<(br|hr|img|input|meta|link|source|area|base|col|embed|param|track|wbr)(\s[^>]*)?\/?>/i.test(
+      t,
+    );
+  if (hasRealHtml) return "html";
   if (/^\s*(import|export|const|let|var|function|interface|type)\b/m.test(t)) {
     return /:\s*(string|number|boolean|Record|Array)/.test(t) ? "typescript" : "javascript";
   }

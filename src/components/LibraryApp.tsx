@@ -54,6 +54,7 @@ import { SourceIcon } from "./icons";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { LibrarySidebar, type SpecialView } from "./library/LibrarySidebar";
 import { LibraryTable } from "./library/LibraryTable";
+import { TypeCollections } from "./library/TypeCollections";
 import { QuickPanel } from "./QuickPanel";
 import { SettingsSheet } from "./SettingsSheet";
 import { SnippetsView } from "./SnippetsView";
@@ -100,6 +101,25 @@ export function LibraryApp() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("recent");
   const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [groupByType, setGroupByType] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("stash:groupByType") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleGroupByType = useCallback(() => {
+    setGroupByType((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("stash:groupByType", next ? "1" : "0");
+      } catch {
+        // ignore storage failures
+      }
+      if (next) setLayout("cards");
+      return next;
+    });
+  }, []);
   const appliedDefaultsRef = useRef(false);
 
   useEffect(() => {
@@ -722,9 +742,21 @@ export function LibraryApp() {
           query={query}
           sort={sort}
           layout={layout}
+          groupByType={groupByType}
           onQueryChange={setQuery}
           onSortChange={setSort}
-          onLayoutChange={setLayout}
+          onLayoutChange={(l) => {
+            setLayout(l);
+            if (l === "table" && groupByType) {
+              setGroupByType(false);
+              try {
+                localStorage.setItem("stash:groupByType", "0");
+              } catch {
+                // ignore
+              }
+            }
+          }}
+          onToggleGroupByType={toggleGroupByType}
           onOpenQuickPanel={openQuickPanel}
           onCycleTheme={cycleTheme}
           onOpenImportExport={() => setImportExport({ open: true, tab: "import" })}
@@ -887,6 +919,13 @@ export function LibraryApp() {
                   onSave={handleSaveClip}
                   onRestore={(c) => void restoreClip(c)}
                   onTrash={(c) => void trashClip(c)}
+                />
+              ) : groupByType ? (
+                <TypeCollections
+                  clips={filteredClips}
+                  onOpen={openDetail}
+                  onCopy={(c) => void copyClip(c)}
+                  onOpenUrl={handleOpenUrl}
                 />
               ) : (
                 <div className="timeline">

@@ -378,6 +378,16 @@ export function ClipPreview({
     );
   }
 
+  if (smart?.type === "markdown") {
+    return (
+      <SmartClipCardPreview
+        analysis={smart}
+        compact={compact}
+        rawText={clip.text}
+      />
+    );
+  }
+
   if (kind === "code") {
     const lang = highlightedCode?.lang ?? null;
     const jsonStats =

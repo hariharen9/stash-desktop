@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  Layers,
   LayoutGrid,
   Lock,
   Search,
@@ -19,9 +20,11 @@ export function LibraryHeader({
   query,
   sort,
   layout,
+  groupByType,
   onQueryChange,
   onSortChange,
   onLayoutChange,
+  onToggleGroupByType,
   onOpenQuickPanel,
   onCycleTheme,
   onOpenImportExport,
@@ -32,9 +35,11 @@ export function LibraryHeader({
   query: string;
   sort: SortMode;
   layout: "cards" | "table";
+  groupByType: boolean;
   onQueryChange: (q: string) => void;
   onSortChange: (s: SortMode) => void;
   onLayoutChange: (l: "cards" | "table") => void;
+  onToggleGroupByType: () => void;
   onOpenQuickPanel: () => void;
   onCycleTheme: () => void;
   onOpenImportExport: () => void;
@@ -76,6 +81,17 @@ export function LibraryHeader({
             <option value="used">Most used</option>
             <option value="az">A → Z</option>
           </select>
+
+          <button
+            type="button"
+            className={`group-toggle${groupByType ? " on" : ""}`}
+            onClick={onToggleGroupByType}
+            title="Group clips by type (Clips board, Links deck, Media bin…)"
+            aria-pressed={groupByType}
+          >
+            <Layers size={14} />
+            <span>By type</span>
+          </button>
 
           <div className="segmented">
             <button
