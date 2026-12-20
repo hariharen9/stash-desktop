@@ -11,6 +11,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import pkg from "../../../package.json";
+import { openUrl } from "../../lib/api";
 import type { SmartSourceGroup } from "../../lib/sources";
 import {
   FILTER_LIST,
@@ -232,6 +234,18 @@ export function LibrarySidebar({
         </button>
         <button type="button" className="btn tiny" onClick={onOpenImportExport}>
           <ArrowUpDown size={14} /> Import / Export
+        </button>
+      </div>
+      <div className="side-credit">
+        <span>v{pkg.version}</span>
+        <span>·</span>
+        <button
+          type="button"
+          className="side-credit-link"
+          onClick={() => void openUrl("https://hariharen.space")}
+          title="Visit hariharen.space"
+        >
+          by Hariharen
         </button>
       </div>
     </aside>

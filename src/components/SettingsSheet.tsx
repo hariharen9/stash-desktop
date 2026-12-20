@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowUpRight,
   ClipboardCopy,
   Database,
   HardDrive,
+  Heart,
+  Info,
   Keyboard,
   LayoutGrid,
   Lock,
@@ -17,7 +20,8 @@ import {
   Table2,
   Trash2,
 } from "lucide-react";
-import { api } from "../lib/api";
+import pkg from "../../package.json";
+import { api, openUrl } from "../lib/api";
 import { formatBytes, formatHotkey } from "../lib/format";
 import {
   ACCENT_PALETTE,
@@ -35,7 +39,8 @@ type SettingsTab =
   | "privacy"
   | "paste"
   | "autotag"
-  | "storage";
+  | "storage"
+  | "about";
 
 const TABS: ReadonlyArray<{ id: SettingsTab; label: string; icon: typeof Sliders }> = [
   { id: "general", label: "General", icon: Sliders },
@@ -44,6 +49,7 @@ const TABS: ReadonlyArray<{ id: SettingsTab; label: string; icon: typeof Sliders
   { id: "paste", label: "Paste & Panel", icon: Keyboard },
   { id: "autotag", label: "Auto-tag & OCR", icon: Sparkles },
   { id: "storage", label: "Storage & Data", icon: HardDrive },
+  { id: "about", label: "About", icon: Info },
 ];
 
 interface AutoTagPreset {
@@ -929,6 +935,75 @@ export function SettingsSheet({
                 </div>
               </section>
             </>
+          )}
+
+          {tab === "about" && (
+            <section className="set-sec about-card">
+              <div className="about-hero">
+                <span className="logo">Stash</span>
+                <span className="side-badge">DESKTOP</span>
+                <span className="about-ver">v{pkg.version}</span>
+              </div>
+              <p className="about-tag">
+                The clipboard that understands everything. Fast, local-first, and
+                private by default — no account, no cloud, no telemetry.
+              </p>
+
+              <div className="about-creator">
+                <div className="about-creator-text">
+                  <span className="mut small">
+                    <Heart size={11} color="#e64980" style={{ verticalAlign: "-1px" }} />{" "}
+                    Created by
+                  </span>
+                  <strong>Hariharen</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn tiny pri"
+                  onClick={() => void openUrl("https://hariharen.space")}
+                >
+                  hariharen.space <ArrowUpRight size={13} />
+                </button>
+              </div>
+
+              <div className="row gap-8 wrap">
+                <button
+                  type="button"
+                  className="btn tiny"
+                  onClick={() =>
+                    void openUrl("https://github.com/hariharen9/stash-desktop")
+                  }
+                >
+                  GitHub <ArrowUpRight size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="btn tiny"
+                  onClick={() =>
+                    void openUrl("https://github.com/hariharen9/stash-desktop/releases")
+                  }
+                >
+                  Releases <ArrowUpRight size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="btn tiny"
+                  onClick={() =>
+                    void openUrl("https://github.com/hariharen9/stash-desktop/issues")
+                  }
+                >
+                  Report issue <ArrowUpRight size={12} />
+                </button>
+              </div>
+
+              <div className="about-stack">
+                <span className="ds-fmt-badge">Tauri 2</span>
+                <span className="ds-fmt-badge">Rust</span>
+                <span className="ds-fmt-badge">SQLite FTS5</span>
+                <span className="ds-fmt-badge">Argon2id + AES-256-GCM</span>
+                <span className="ds-fmt-badge">MIT License</span>
+              </div>
+            </section>
           )}
 
           <div className="row" style={{ marginTop: 6 }}>

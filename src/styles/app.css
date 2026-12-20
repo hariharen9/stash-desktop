@@ -3260,3 +3260,78 @@ button.tag-pill:hover {
     width: auto;
   }
 }
+
+/* About section & subtle sidebar creator credit */
+.about-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.about-ver {
+  font-size: 11px;
+  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1.5px solid var(--bd);
+}
+.about-tag {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.about-creator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--ac) 18%, var(--card));
+  border: 2px solid var(--bd);
+  border-radius: 12px;
+}
+.about-creator-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.about-creator-text strong {
+  font-size: 15px;
+}
+.about-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.side-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px 2px;
+  font-size: 11px;
+  color: var(--mut);
+  opacity: 0.75;
+}
+.side-credit-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.side-credit-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  opacity: 1;
+}
