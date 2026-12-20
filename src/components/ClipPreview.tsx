@@ -15,8 +15,10 @@ import {
 } from "../lib/detect";
 import { colorToHex } from "../lib/format";
 import { splitHighlight } from "../lib/search";
+import { analyzeSmartClip } from "../lib/smartClip";
 import type { Clip } from "../lib/types";
 import { LinkKindIcon } from "./icons";
+import { SmartClipCardPreview } from "./SmartClipCardPreview";
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   const parts = splitHighlight(text, query);
@@ -193,6 +195,11 @@ export function ClipPreview({
     return { lang, html: highlightCodeToHtml(clip.text, lang, query) };
   }, [kind, clip.text, query]);
 
+  const smart = useMemo(
+    () => analyzeSmartClip(clip),
+    [clip.kind, clip.text, clip.sensitive],
+  );
+
   useEffect(() => {
     setRevealed(false);
     setThumbSrc(clip.thumbData ?? null);
@@ -311,7 +318,7 @@ export function ClipPreview({
     const thumb = clip.thumbnailUrl || ytThumb;
     return (
       <div className={`link-card${compact ? " compact" : ""}`}>
-        {thumb && !compact && (
+        {thumb && (
           <img
             className="link-thumb"
             src={thumb}
@@ -373,9 +380,18 @@ export function ClipPreview({
 
   if (kind === "code") {
     const lang = highlightedCode?.lang ?? null;
+    const jsonStats =
+      smart?.type === "json"
+        ? `${smart.data.count} ${smart.data.rootType === "array" ? "items" : "keys"} · depth ${smart.data.depth}${smart.data.minified ? " · minified" : ""}`
+        : null;
     return (
       <div className={`code-preview${compact ? " compact" : ""}`}>
-        {lang && <span className="lang-pill">{lang}</span>}
+        {(lang || jsonStats) && (
+          <div className="row gap-6 wrap" style={{ marginBottom: 6 }}>
+            {lang && <span className="lang-pill">{lang}</span>}
+            {jsonStats && <span className="sc-json-meta mono">{jsonStats}</span>}
+          </div>
+        )}
         <pre>
           <code
             className={`hljs${lang ? ` language-${lang}` : ""}`}
@@ -383,6 +399,16 @@ export function ClipPreview({
           />
         </pre>
       </div>
+    );
+  }
+
+  if (smart && smart.type !== "json") {
+    return (
+      <SmartClipCardPreview
+        analysis={smart}
+        compact={compact}
+        rawText={clip.text}
+      />
     );
   }
 

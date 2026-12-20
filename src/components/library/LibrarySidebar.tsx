@@ -245,7 +245,8 @@ export function LibrarySidebar({
           onClick={() => void openUrl("https://hariharen.space")}
           title="Visit hariharen.space"
         >
-          by Hariharen
+          <span className="side-credit-by">by</span>{" "}
+          <span className="creator-mark">Hariharen</span>
         </button>
       </div>
     </aside>

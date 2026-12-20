@@ -285,7 +285,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
     let count = {
         let conn = state.db.lock().unwrap();
         let ws_stash = db::insert_seed_workspace(&conn, "Stash Desktop")?;
-        let ws_house = db::insert_seed_workspace(&conn, "House hunt")?;
+        let ws_projects = db::insert_seed_workspace(&conn, "Side projects")?;
         let ws_read = db::insert_seed_workspace(&conn, "Reading list")?;
 
         db::insert_seed_snippet(
@@ -325,12 +325,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
                 .into(),
         );
         c.site_name = Some("github.com".into());
-        c.thumbnail_url = Some(cover_svg(
-            "hariharen9/stash",
-            "save it, find it",
-            "#d0bfff",
-            "#ffd93d",
-        ));
+        c.thumbnail_url = Some("https://opengraph.githubassets.com/1/hariharen9/stash".into());
         c.favicon_url = Some(favicon_svg("G", "#d0bfff"));
         c.source_app = Some("Arc".into());
         c.source_window = Some("GitHub — stash".into());
@@ -345,58 +340,53 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.size_bytes = 48;
         clips.push(c);
 
-        // 2. YouTube link
+        // 2. YouTube link (real working video + real thumbnail)
         let mut c = base(
             "link",
-            "https://www.youtube.com/watch?v=Tn6-PIqc4UM&t=42",
-            "youtube-react",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "youtube-rickroll",
             now,
             240,
         );
-        c.title = Some("React in 100 Seconds".into());
-        c.description = Some("Channel: Fireship".into());
+        c.title = Some("Rick Astley - Never Gonna Give You Up".into());
+        c.description = Some("Official Music Video · 4K Remaster · Rick Astley".into());
         c.site_name = Some("YouTube".into());
-        c.thumbnail_url = Some(cover_svg(
-            "React in 100s",
-            "▶ YouTube · 1:40",
-            "#ffc9c9",
-            "#ff6b6b",
-        ));
+        c.thumbnail_url = Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg".into());
         c.favicon_url = Some(favicon_svg("▶", "#ff6b6b"));
         c.source_app = Some("Chrome".into());
         c.source_window = Some("YouTube".into());
-        c.tags = vec!["video".into(), "react".into(), "dev".into()];
+        c.tags = vec!["video".into(), "music".into(), "classic".into()];
         c.workspace_id = Some(ws_read.clone());
         c.saved = true;
         c.use_count = 2;
         c.last_used_at = now - 2 * hour;
-        c.size_bytes = 55;
+        c.size_bytes = 43;
         clips.push(c);
 
-        // 3. Article link with OG preview
+        // 3. Article link (real MDN page)
         let mut c = base(
             "link",
-            "https://example.com/journal/designing-a-calmer-inbox",
-            "article-calm-inbox",
+            "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout",
+            "article-mdn-grid",
             now,
             320,
         );
-        c.title = Some("Designing a calmer inbox".into());
+        c.title = Some("CSS grid layout - MDN".into());
         c.description = Some(
-            "How thoughtful defaults and one fast capture surface can replace a dozen scattered tools."
+            "CSS grid layout divides a page into major regions or defines relationships in size, position, and layer."
                 .into(),
         );
-        c.site_name = Some("The Product Journal".into());
+        c.site_name = Some("developer.mozilla.org".into());
         c.thumbnail_url = Some(cover_svg(
-            "A calmer inbox",
-            "The Product Journal",
+            "CSS Grid Layout",
+            "MDN Web Docs",
             "#74c0fc",
             "#ffd93d",
         ));
-        c.favicon_url = Some(favicon_svg("P", "#74c0fc"));
+        c.favicon_url = Some(favicon_svg("M", "#74c0fc"));
         c.source_app = Some("Arc".into());
-        c.source_window = Some("The Product Journal".into());
-        c.tags = vec!["reading".into(), "design".into()];
+        c.source_window = Some("MDN Web Docs".into());
+        c.tags = vec!["reading".into(), "css".into(), "web".into()];
         c.status = Some("shortlisted".into());
         c.workspace_id = Some(ws_read.clone());
         c.saved = true;
@@ -445,90 +435,90 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.size_bytes = 44;
         clips.push(c);
 
-        // 6. Housing portal link (99acres) — contacted status
+        // 6. Real docs link (The Rust Programming Language)
         let mut c = base(
             "link",
-            "https://www.99acres.com/3bhk-lake-view-apartment-hsr-layout",
-            "housing-99acres",
+            "https://doc.rust-lang.org/book/",
+            "docs-rust-book",
             now,
             55,
         );
-        c.title = Some("3 BHK Lake View Apartment — 99acres".into());
-        c.description = Some("4.6 rating · ₹45,000/mo · 3 BHK · 1,450 sq.ft. · HSR Layout".into());
-        c.site_name = Some("99acres.com".into());
+        c.title = Some("The Rust Programming Language".into());
+        c.description = Some("Official book covering ownership, traits, concurrency, and async Rust.".into());
+        c.site_name = Some("doc.rust-lang.org".into());
         c.thumbnail_url = Some(cover_svg(
-            "3 BHK Lake View",
-            "₹45,000/mo · HSR Layout",
-            "#8ce99a",
-            "#ffd93d",
-        ));
-        c.favicon_url = Some(favicon_svg("9", "#8ce99a"));
-        c.source_app = Some("Chrome".into());
-        c.source_window = Some("99acres — HSR Layout".into());
-        c.tags = vec!["housing".into(), "99acres".into(), "3bhk".into()];
-        c.note = Some("Site visit Saturday 11am — ask about parking and water supply.".into());
-        c.status = Some("follow_up".into());
-        c.workspace_id = Some(ws_house.clone());
-        c.saved = true;
-        c.use_count = 3;
-        c.last_used_at = now - 1 * hour;
-        c.size_bytes = 65;
-        clips.push(c);
-
-        // 7. Housing portal link (MagicBricks) — visited
-        let mut c = base(
-            "link",
-            "https://www.magicbricks.com/propertyDetails/2bhk-green-park",
-            "housing-magicbricks",
-            now,
-            90,
-        );
-        c.title = Some("2 BHK Green Park — MagicBricks".into());
-        c.description = Some("₹42,000/mo · 2 BHK · 1,120 sq.ft. · 5 min from metro".into());
-        c.site_name = Some("magicbricks.com".into());
-        c.thumbnail_url = Some(cover_svg(
-            "2 BHK Green Park",
-            "₹42,000/mo · near metro",
+            "The Rust Book",
+            "doc.rust-lang.org",
             "#ffd8a8",
             "#ffa94d",
         ));
-        c.favicon_url = Some(favicon_svg("M", "#ffa94d"));
+        c.favicon_url = Some(favicon_svg("R", "#ffa94d"));
         c.source_app = Some("Chrome".into());
-        c.tags = vec!["housing".into(), "magicbricks".into()];
-        c.status = Some("done".into());
-        c.workspace_id = Some(ws_house.clone());
+        c.source_window = Some("The Rust Book".into());
+        c.tags = vec!["rust".into(), "docs".into(), "reading".into()];
+        c.note = Some("Great chapter on smart pointers and lifetimes.".into());
+        c.status = Some("follow_up".into());
+        c.workspace_id = Some(ws_projects.clone());
         c.saved = true;
-        c.last_used_at = now - 2 * hour;
-        c.size_bytes = 60;
+        c.use_count = 3;
+        c.last_used_at = now - 1 * hour;
+        c.size_bytes = 32;
         clips.push(c);
 
-        // 8. Spreadsheet table clip
-        let table_text = "Property\tRent\tBHK\tSq.ft\tStatus\n99acres — Lake View\t₹45,000\t3\t1450\tContacted\nMagicBricks — Green Park\t₹42,000\t2\t1120\tVisited\nNoBroker — Metro Heights\t₹38,500\t2\t1050\tShortlisted\nHousing — Palm Grove\t₹51,000\t3\t1600\tPassed";
-        let mut c = base("table", table_text, "table-shortlist", now, 8 * 60);
-        c.title = Some("Apartment shortlist".into());
+        // 7. Real docs link (Tauri v2)
+        let mut c = base(
+            "link",
+            "https://v2.tauri.app/",
+            "docs-tauri-v2",
+            now,
+            90,
+        );
+        c.title = Some("Tauri 2.0 Documentation".into());
+        c.description = Some("Build smaller, faster, and more secure desktop & mobile apps with a web frontend.".into());
+        c.site_name = Some("v2.tauri.app".into());
+        c.thumbnail_url = Some(cover_svg(
+            "Tauri 2.0",
+            "v2.tauri.app",
+            "#8ce99a",
+            "#ffd93d",
+        ));
+        c.favicon_url = Some(favicon_svg("T", "#8ce99a"));
+        c.source_app = Some("Chrome".into());
+        c.tags = vec!["tauri".into(), "docs".into(), "dev".into()];
+        c.status = Some("done".into());
+        c.workspace_id = Some(ws_projects.clone());
+        c.saved = true;
+        c.last_used_at = now - 2 * hour;
+        c.size_bytes = 22;
+        clips.push(c);
+
+        // 8. Spreadsheet table clip (general tech comparison)
+        let table_text = "Framework\tLanguage\tBundle Size\tStars\tStatus\nReact 19\tTypeScript\t42 kB\t230k+\tAdopted\nSvelte 5\tJavaScript\t16 kB\t80k+\tShortlisted\nVue 3\tTypeScript\t34 kB\t208k+\tEvaluated\nSolid\tTypeScript\t7 kB\t33k+\tPassed";
+        let mut c = base("table", table_text, "table-frameworks", now, 8 * 60);
+        c.title = Some("Frontend framework comparison".into());
         c.source_app = Some("Excel".into());
-        c.source_window = Some("house-hunt.xlsx".into());
-        c.tags = vec!["housing".into(), "shortlist".into(), "table".into()];
-        c.workspace_id = Some(ws_house.clone());
+        c.source_window = Some("stack-notes.xlsx".into());
+        c.tags = vec!["dev".into(), "table".into(), "research".into()];
+        c.workspace_id = Some(ws_projects.clone());
         c.saved = true;
         c.use_count = 2;
         c.last_used_at = now - 4 * hour;
         c.size_bytes = table_text.len() as i64;
         clips.push(c);
 
-        // 9. Files / folders clip
+        // 9. Files / folders clip (general project assets)
         let files = vec![
-            "C:\\Users\\demo\\Documents\\Lease Agreement.pdf".to_string(),
-            "C:\\Users\\demo\\Pictures\\Floorplan.png".to_string(),
-            "C:\\Users\\demo\\Documents\\Budget.xlsx".to_string(),
+            "C:\\Users\\demo\\Projects\\Brand Guide.pdf".to_string(),
+            "C:\\Users\\demo\\Projects\\App Icon.png".to_string(),
+            "C:\\Users\\demo\\Projects\\Roadmap.xlsx".to_string(),
         ];
-        let mut c = base("files", &files.join("\n"), "files-lease", now, 9 * 60);
+        let mut c = base("files", &files.join("\n"), "files-assets", now, 9 * 60);
         c.files = files;
-        c.title = Some("Lease Agreement.pdf".into());
+        c.title = Some("Brand Guide.pdf".into());
         c.source_app = Some("Explorer".into());
-        c.source_window = Some("Documents".into());
-        c.tags = vec!["housing".into(), "documents".into()];
-        c.workspace_id = Some(ws_house.clone());
+        c.source_window = Some("Projects".into());
+        c.tags = vec!["design".into(), "documents".into()];
+        c.workspace_id = Some(ws_projects.clone());
         c.saved = true;
         c.last_used_at = now - 5 * hour;
         c.size_bytes = 245_760;
@@ -665,7 +655,7 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.image_height = Some(720);
         c.ocr_text =
             Some("Connection refused — retry after checking the local server port 1420.".into());
-        c.source_app = Some("Snip".into());
+        c.source_app = Some("Screenshot".into());
         c.source_window = Some("Stash Desktop".into());
         c.tags = vec!["debug".into(), "screenshot".into()];
         c.saved = true;
@@ -674,17 +664,17 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.size_bytes = err_bytes;
         clips.push(c);
 
-        // 20. Image — floorplan
-        let mut c = base("image", "", "img-floorplan", now, 6 * 60);
-        c.title = Some("Floorplan — 3 BHK Lake View".into());
+        // 20. Image — wireframe layout sketch
+        let mut c = base("image", "", "img-wireframe", now, 6 * 60);
+        c.title = Some("UI Wireframe — Dashboard grid".into());
         c.blob_path = Some(floor_path);
         c.thumb_data = Some(floor_thumb);
         c.image_width = Some(900);
         c.image_height = Some(600);
         c.source_app = Some("Explorer".into());
-        c.source_window = Some("Floorplan.png".into());
-        c.tags = vec!["housing".into(), "floorplan".into()];
-        c.workspace_id = Some(ws_house.clone());
+        c.source_window = Some("Wireframe.png".into());
+        c.tags = vec!["design".into(), "wireframe".into()];
+        c.workspace_id = Some(ws_projects.clone());
         c.saved = true;
         c.last_used_at = now - 6 * hour;
         c.content_hash = format!("seed:{floor_hash}");
@@ -712,19 +702,19 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         // 22. Snoozed clip (future)
         let mut c = base(
             "text",
-            "Call the broker about Saturday's site visit",
+            "Renew domain name before Friday",
             "note-snoozed",
             now,
             2 * 60,
         );
-        c.title = Some("Call the broker".into());
+        c.title = Some("Renew domain name".into());
         c.source_app = Some("Notes".into());
-        c.tags = vec!["housing".into(), "follow-up".into()];
-        c.workspace_id = Some(ws_house.clone());
+        c.tags = vec!["reminder".into(), "follow-up".into()];
+        c.workspace_id = Some(ws_projects.clone());
         c.saved = true;
         c.snoozed_until = Some(now + 2 * day + 9 * hour);
         c.last_used_at = now - 30 * min;
-        c.size_bytes = 44;
+        c.size_bytes = 31;
         clips.push(c);
 
         // 23. Old saved clip for Resurface view
@@ -775,6 +765,159 @@ pub fn load_sample_data(state: &AppState) -> Result<usize, String> {
         c.trashed_at = Some(now - 2 * hour);
         c.last_used_at = now - 2 * day;
         c.size_bytes = 70;
+        clips.push(c);
+
+        // 26–39. Smart Clip showcase (all 14 smart sub-types)
+        // 26. JWT token (demo payload, valid future expiry)
+        let jwt_demo = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEyMzQ1NiIsIm5hbWUiOiJIYXJpaGFyZW4iLCJpc3MiOiJzdGFzaC1kZXNrdG9wIiwicm9sZSI6ImFkbWluIiwiZXhwIjoyMDk5OTk5OTk5fQ.demoSignatureNotARealSecretKey";
+        let mut c = base("text", jwt_demo, "smart-jwt", now, 18);
+        c.title = Some("Sample JWT token".into());
+        c.source_app = Some("Terminal".into());
+        c.source_window = Some("auth-debug.log".into());
+        c.tags = vec!["auth".into(), "dev".into(), "smart".into()];
+        c.workspace_id = Some(ws_stash.clone());
+        c.saved = true;
+        c.last_used_at = now - 18 * min;
+        c.size_bytes = jwt_demo.len() as i64;
+        clips.push(c);
+
+        // 27. CLI command (safe)
+        let cli_cmd = "docker compose up -d --build && docker compose logs -f api";
+        let mut c = base("text", cli_cmd, "smart-cli", now, 24);
+        c.title = Some("Rebuild Docker stack".into());
+        c.source_app = Some("Terminal".into());
+        c.source_window = Some("stash-api — zsh".into());
+        c.tags = vec!["cli".into(), "docker".into(), "smart".into()];
+        c.workspace_id = Some(ws_stash.clone());
+        c.saved = true;
+        c.use_count = 5;
+        c.last_used_at = now - 24 * min;
+        c.size_bytes = cli_cmd.len() as i64;
+        clips.push(c);
+
+        // 28. CLI command (destructive warning)
+        let danger_cmd = "git push --force origin main";
+        let mut c = base("text", danger_cmd, "smart-cli-danger", now, 36);
+        c.title = Some("Force push main".into());
+        c.source_app = Some("Terminal".into());
+        c.tags = vec!["git".into(), "cli".into(), "smart".into()];
+        c.last_used_at = now - 36 * min;
+        c.size_bytes = danger_cmd.len() as i64;
+        clips.push(c);
+
+        // 29. .env configuration (with secret masking)
+        let env_text = "PORT=8080\nNODE_ENV=production\nDATABASE_URL=postgres://user:pass@localhost:5432/stash\nAPI_SECRET_KEY=demo_secret_value_not_real\nENABLE_OCR=true";
+        let mut c = base("text", env_text, "smart-env", now, 42);
+        c.title = Some(".env.example".into());
+        c.source_app = Some("Code".into());
+        c.source_window = Some("stash-desktop — .env.example".into());
+        c.tags = vec!["env".into(), "config".into(), "smart".into()];
+        c.workspace_id = Some(ws_stash.clone());
+        c.saved = true;
+        c.last_used_at = now - 42 * min;
+        c.size_bytes = env_text.len() as i64;
+        clips.push(c);
+
+        // 30. UUID v7 (with embedded timestamp)
+        let uuid_v7 = "01941f2e-8a3b-7c4d-9e5f-1a2b3c4d5e6f";
+        let mut c = base("text", uuid_v7, "smart-uuid", now, 48);
+        c.title = Some("Request trace UUID v7".into());
+        c.source_app = Some("Code".into());
+        c.tags = vec!["id".into(), "smart".into()];
+        c.last_used_at = now - 48 * min;
+        c.size_bytes = uuid_v7.len() as i64;
+        clips.push(c);
+
+        // 31. Cron schedule
+        let cron_expr = "0 9 * * 1-5";
+        let mut c = base("text", cron_expr, "smart-cron", now, 62);
+        c.title = Some("Weekday digest cron".into());
+        c.source_app = Some("Code".into());
+        c.tags = vec!["cron".into(), "ops".into(), "smart".into()];
+        c.last_used_at = now - 62 * min;
+        c.size_bytes = cron_expr.len() as i64;
+        clips.push(c);
+
+        // 32. GPS coordinates
+        let coords_text = "12.9716, 77.5946";
+        let mut c = base("text", coords_text, "smart-coords", now, 78);
+        c.title = Some("Bengaluru meetup spot".into());
+        c.source_app = Some("Chrome".into());
+        c.tags = vec!["location".into(), "travel".into(), "smart".into()];
+        c.last_used_at = now - 78 * min;
+        c.size_bytes = coords_text.len() as i64;
+        clips.push(c);
+
+        // 33. IPv4 address
+        let ip_text = "192.168.1.42";
+        let mut c = base("text", ip_text, "smart-ip", now, 85);
+        c.title = Some("Local dev server IP".into());
+        c.source_app = Some("Terminal".into());
+        c.tags = vec!["network".into(), "smart".into()];
+        c.last_used_at = now - 85 * min;
+        c.size_bytes = ip_text.len() as i64;
+        clips.push(c);
+
+        // 34. Unix timestamp
+        let ts_text = "1735689600";
+        let mut c = base("text", ts_text, "smart-datetime", now, 95);
+        c.title = Some("Release freeze epoch".into());
+        c.source_app = Some("Terminal".into());
+        c.tags = vec!["time".into(), "smart".into()];
+        c.last_used_at = now - 95 * min;
+        c.size_bytes = ts_text.len() as i64;
+        clips.push(c);
+
+        // 35. Email address
+        let email_text = "hello@hariharen.space";
+        let mut c = base("text", email_text, "smart-email", now, 110);
+        c.title = Some("Creator contact".into());
+        c.source_app = Some("Arc".into());
+        c.tags = vec!["contact".into(), "smart".into()];
+        c.last_used_at = now - 110 * min;
+        c.size_bytes = email_text.len() as i64;
+        clips.push(c);
+
+        // 36. Phone number
+        let phone_text = "+1 (415) 555-0199";
+        let mut c = base("text", phone_text, "smart-phone", now, 120);
+        c.title = Some("Demo support hotline".into());
+        c.source_app = Some("Notes".into());
+        c.tags = vec!["contact".into(), "smart".into()];
+        c.last_used_at = now - 120 * min;
+        c.size_bytes = phone_text.len() as i64;
+        clips.push(c);
+
+        // 37. Regex literal
+        let regex_text = "/^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i";
+        let mut c = base("text", regex_text, "smart-regex", now, 140);
+        c.title = Some("Email validator regex".into());
+        c.source_app = Some("Code".into());
+        c.tags = vec!["regex".into(), "dev".into(), "smart".into()];
+        c.last_used_at = now - 140 * min;
+        c.size_bytes = regex_text.len() as i64;
+        clips.push(c);
+
+        // 38. SemVer
+        let semver_text = "v2.4.0-beta.1";
+        let mut c = base("text", semver_text, "smart-semver", now, 155);
+        c.title = Some("Next release tag".into());
+        c.source_app = Some("Terminal".into());
+        c.tags = vec!["release".into(), "smart".into()];
+        c.last_used_at = now - 155 * min;
+        c.size_bytes = semver_text.len() as i64;
+        clips.push(c);
+
+        // 39. Markdown note
+        let md_text = "## v0.3.0 Checklist\n\n> Keep everything **fast** and **local-first**.\n\n- Dynamic bento cards\n- Smart clip detection (`14` types)\n- Safe React markdown preview";
+        let mut c = base("text", md_text, "smart-markdown", now, 175);
+        c.title = Some("Release notes draft".into());
+        c.source_app = Some("Notes".into());
+        c.tags = vec!["markdown".into(), "release".into(), "smart".into()];
+        c.workspace_id = Some(ws_stash.clone());
+        c.saved = true;
+        c.last_used_at = now - 175 * min;
+        c.size_bytes = md_text.len() as i64;
         clips.push(c);
 
         let count = clips.len();

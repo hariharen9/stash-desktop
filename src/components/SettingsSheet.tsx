@@ -955,7 +955,7 @@ export function SettingsSheet({
                     <Heart size={11} color="#e64980" style={{ verticalAlign: "-1px" }} />{" "}
                     Created by
                   </span>
-                  <strong>Hariharen</strong>
+                  <strong className="creator-mark">Hariharen</strong>
                 </div>
                 <button
                   type="button"

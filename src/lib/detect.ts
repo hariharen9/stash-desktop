@@ -193,7 +193,7 @@ export function detectLanguage(text: string): string | null {
       // continue
     }
   }
-  if (/^#!\/bin\/(ba)?sh|^\s*(npm|git|cd|curl|echo|export|sudo)\s+/m.test(t)) {
+  if (/^#!\/bin\/(ba)?sh|^\s*(npm|git|cd|curl|echo|sudo)\s+|^\s*export\s+[A-Za-z_]\w*=/m.test(t)) {
     return "shell";
   }
   if (/^\s*(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\b/im.test(t)) {
