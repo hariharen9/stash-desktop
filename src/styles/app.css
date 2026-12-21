@@ -502,12 +502,12 @@ button.tag-pill:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 11px 12px 8px;
+  margin: 10px 12px 8px;
   padding: 0 10px;
-  border: 3px solid var(--bd);
+  border: 2.5px solid var(--bd);
   border-radius: 12px;
   background: var(--card);
-  box-shadow: var(--sh);
+  box-shadow: 2px 2px 0 var(--sh-col);
   flex: none;
 }
 .search-ic {
@@ -519,8 +519,8 @@ button.tag-pill:hover {
   border: none;
   outline: none;
   background: transparent;
-  padding: 11px 4px;
-  font-size: 17px;
+  padding: 9px 4px;
+  font-size: 15.5px;
   font-weight: 600;
   min-width: 0;
 }
@@ -532,13 +532,20 @@ button.tag-pill:hover {
 .panel-chips {
   display: flex;
   gap: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 0 12px 9px;
   flex: none;
 }
+.panel-chips::-webkit-scrollbar {
+  display: none;
+}
 .panel-chips .chip {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-width: 2px;
   box-shadow: 1.5px 1.5px 0 var(--sh-col);
 }
@@ -726,15 +733,18 @@ button.tag-pill:hover {
 
 .panel-preview {
   overflow-y: auto;
-  padding: 12px;
+  padding: 12px 12px 0;
   min-height: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .preview-inner {
   display: flex;
   flex-direction: column;
   gap: 9px;
   min-height: 100%;
+  flex: 1;
 }
 .preview-title {
   margin: 0;
@@ -787,16 +797,22 @@ button.tag-pill:hover {
   overflow-wrap: anywhere;
 }
 .preview-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 6px;
-  margin-top: auto;
-  padding-top: 4px;
+  margin: auto -12px 0;
+  padding: 9px 12px 11px;
+  background: var(--bg);
+  border-top: 2px solid var(--bd-soft);
 }
 .preview-actions .btn {
-  padding: 5px 9px;
+  padding: 6px 10px;
   font-size: 12px;
-  border-width: 2.5px;
+  border-width: 2px;
+  white-space: nowrap;
 }
 .preview-empty {
   height: 100%;
@@ -810,13 +826,54 @@ button.tag-pill:hover {
 }
 
 .transform-box {
-  border: 2.5px dashed var(--bd);
+  border: 2px dashed var(--bd);
   border-radius: 10px;
   padding: 7px 8px;
-  background: color-mix(in srgb, var(--ac) 18%, var(--card));
+  background: color-mix(in srgb, var(--ac) 16%, var(--card));
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.transform-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.transform-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+.slot-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--card-2);
+  color: var(--mut);
+  border: 1px solid var(--bd-soft);
+  flex-shrink: 0;
+}
+.panel-row-meta .meta-chip {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-btn.danger-ghost:hover {
+  background: #ffe3e3;
+  color: #c92a2a;
+  border-color: #c92a2a;
 }
 .transform-preview {
   margin: 0;

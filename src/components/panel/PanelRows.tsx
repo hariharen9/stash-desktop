@@ -162,6 +162,7 @@ export const ClipRow = memo(function ClipRow({
       onDoubleClick={() => onPaste(index)}
     >
       <div className="panel-row-top">
+        {index < 9 && <span className="slot-kbd">{index + 1}</span>}
         <KindBadge clip={clip} />
         <span className="panel-row-title">
           <Highlighted text={clipTitle(clip)} query={query} />
@@ -214,6 +215,7 @@ export const SnippetRow = memo(function SnippetRow({
       onDoubleClick={() => onPaste(index)}
     >
       <div className="panel-row-top">
+        {index < 9 && <span className="slot-kbd">{index + 1}</span>}
         <span className="kind-badge" style={{ background: "#ffd93d" }}>
           <Sparkles size={11} color="#7a4a00" /> snippet
         </span>

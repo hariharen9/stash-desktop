@@ -12,6 +12,8 @@ import {
 } from "./detect";
 import {
   DEFAULT_SETTINGS,
+  type BackupFileEntry,
+  type BackupSummary,
   type Clip,
   type ClipFacets,
   type ClipListQuery,
@@ -494,10 +496,12 @@ async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): P
       };
       return facets as T;
     }
+    case "list_backup_files":
+      return [] as T;
     case "check_for_updates": {
       const info: UpdateInfo = {
-        currentVersion: "0.4.1",
-        latestVersion: "0.4.1",
+        currentVersion: "0.5.0",
+        latestVersion: "0.5.0",
         updateAvailable: false,
         releaseUrl: "https://github.com/hariharen9/stash-desktop/releases/latest",
         releaseNotes: "",
@@ -1231,6 +1235,15 @@ export const api = {
   },
   checkForUpdates(): Promise<UpdateInfo> {
     return call<UpdateInfo>("check_for_updates");
+  },
+  createEncryptedBackup(passphrase: string): Promise<BackupSummary> {
+    return call<BackupSummary>("create_encrypted_backup", { passphrase });
+  },
+  restoreEncryptedBackup(path: string, passphrase: string): Promise<number> {
+    return call<number>("restore_encrypted_backup", { path, passphrase });
+  },
+  listBackupFiles(): Promise<BackupFileEntry[]> {
+    return call<BackupFileEntry[]>("list_backup_files");
   },
   getClipImage(id: string): Promise<string | null> {
     return call<string | null>("get_clip_image", { id });

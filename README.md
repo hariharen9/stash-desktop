@@ -51,7 +51,7 @@ curl -fsSL https://raw.githubusercontent.com/hariharen9/stash-desktop/main/insta
 - **Paste plain vs rich**: `Enter` pastes rich content (text + HTML + RTF, or files) when available; `Shift+Enter` or Smart Paste pastes plain text.
 - **Smart Paste**: remembers the previously focused app/window, shows a target-app chip, prefers plain text in terminals/editors/spreadsheets, and reorders transforms for the target app.
 - **Zero-setup native OCR**: extracts text from images and screenshots automatically using built-in **Windows Media OCR** on Windows and **macOS Vision** on macOS — with **Tesseract CLI** as the Linux/fallback engine. Engine availability is cached per process and displayed in Settings; OCR text is indexed in SQLite FTS5 for search.
-- **FTS5 search & pagination**: queries run against SQLite FTS5 (with LIKE fallback) with `json_each` exact tag matching and paged loading across thousands of clips.
+- **FTS5 search & pagination**: queries run against SQLite FTS5 (with LIKE fallback) with `json_each` exact tag matching, **SQL-backed sidebar facet counts** (`get_clip_facets`), and paged loading across thousands of clips.
 
 ### Link enrichment, organization & migration
 - **Native Rust link enrichment** (5s timeout): YouTube oEmbed, GitHub repo stats, X/fxtwitter, npm, PyPI, Hacker News, Stack Overflow, Spotify, Vimeo, Wikipedia, Reddit, direct images, PDFs, plus generic Open Graph / Twitter / `<title>` / favicon parser with cached regexes and fallbacks.
@@ -59,13 +59,13 @@ curl -fsSL https://raw.githubusercontent.com/hariharen9/stash-desktop/main/insta
 - **Tag management**: rename or delete any tag across all clips directly from the sidebar (updating FTS5 and deduplicating merged tags), with an **All / Less** toggle.
 - **Workspaces**: create/rename/delete workspaces, assign clips, and filter the library by workspace.
 - **Snooze & Resurface**: snooze until Tomorrow / This weekend / Next Monday or pick a custom date/time; due items resurface at the top, and a **Resurface** view surfaces older saved clips.
-- **Import/export**: Import auto-detects **Stash JSON**, **browser bookmarks HTML** (Chrome/Firefox/Safari/Edge), **Pocket / Raindrop CSV or HTML**, and **Markdown/text links**, with duplicate skipping and optional link enrichment. Export to **Stash JSON**, **Bookmarks HTML**, **CSV**, or **Markdown** (save to Downloads or copy to clipboard).
+- **Import/export & Encrypted `.stash` backups**: Import auto-detects **Stash JSON**, **browser bookmarks HTML** (Chrome/Firefox/Safari/Edge), **Pocket / Raindrop CSV or HTML**, and **Markdown/text links**, with duplicate skipping and optional link enrichment. Export to **Stash JSON**, **Bookmarks HTML**, **CSV**, or **Markdown**. Create/restore a single-file **`.stash` encrypted backup** (Argon2id + AES-256-GCM) containing your full SQLite database, encrypted Vault table, and all images (`VACUUM INTO` snapshot + integrity check on restore).
 - **Sample pack (Settings → Sample pack)**: One-click **Load / Reload / Unload sample pack** flagged with `is_seed` (39 sample clips showcasing every kind and all 14 smart clip types with real general URLs, 3 workspaces, 4 snippets, generated images) without touching your own clips.
 
 ### Quick Panel — the hero surface
 - Press **`Ctrl/⌘ + Shift + Space`** from anywhere to open a frameless, always-on-top panel positioned near the cursor.
 - Type to search via FTS5 across content, titles, annotations, tags, OCR text, source apps, and window titles.
-- **`↑` / `↓`** navigate, **`Enter`** pastes into the previous app, **`Shift+Enter`** pastes plain, **`Ctrl/⌘+Enter`** copies without closing.
+- **`↑` / `↓`** navigate, **`Enter`** pastes into the previous app, **`Shift+Enter`** pastes plain, **`Ctrl/⌘+Enter`** copies without closing, **`Ctrl/⌘+1…9`** instantly pastes any of the top 9 slots.
 - **`Tab`** queues the selected clip into the **Paste Stack** — merge multiple clips and paste them together.
 - **`Ctrl/⌘+S`** saves to the library, **`Ctrl/⌘+P`** pins, **`Delete`** moves to trash, **`Esc`** clears search / stack / closes.
 - Preview pane with Smart Source chips, rich link cards, image previews, syntax-highlighted code blocks, color swatches, inline tag editing, and a **Paste as…** transform panel.
@@ -75,7 +75,9 @@ curl -fsSL https://raw.githubusercontent.com/hariharen9/stash-desktop/main/insta
 - **History vs Saved**: unsaved history can auto-expire, be capped by **max history items**, or be cleared without touching saved/pinned clips.
 - **Left-to-right Masonry Grid & Table view**: cards flow naturally newest-first across rows with zero dead vertical gaps, adaptive column count (1–4 columns), and smooth scrolling — grouped by Pinned / Today / Yesterday / date.
 - **By type Collection view**: dedicated persistent toggle (separate from Sort) with a quick-filter pill bar and 7 distinct collapsible shelves — **Clips Board** (masonry + smart clips), **Links Deck**, **Media Bin**, **Palette Strip**, **Code Shelf** (syntax-highlighted), **Data Ledger**, and **File Crate** (with **Open** & **Reveal in folder**).
-- **Refined dark mode & QoL**: ground-up dark theme with semantic border/shadow tokens, uniform `38px` header toolbar, floating **Back to top** button, and expanded 6-tab **Settings** with an **About** section.
+- **Command Palette (`Ctrl/⌘ + K`)**: jump instantly to any view, workspace, tag, snippet, clip, theme toggle, Quick Panel, `By type` mode, Settings, Import/Export, Vault, or **Check for updates**.
+- **In-app GitHub Releases update checker**: silent startup check with a toast **Download** button plus manual **Check for updates** in **Settings → About**.
+- **Refined dark mode & QoL**: ground-up dark theme with semantic border/shadow tokens, uniform `38px` header toolbar, floating **Back to top** button, lazy-loaded modals/views with Vite `manualChunks`, and expanded 6-tab **Settings** with an **About** section.
 - **Multi-select & bulk actions**: select clips via checkbox (or `Shift+click`) in both card and table views to **tag**, **move to workspace**, **archive/unarchive**, **move to Vault**, or **trash/restore** with undo via a floating action bar.
 - **Redesigned Clip Details sheet**:
   - Top action bar with `KindBadge`, Smart Source chip, usage stats, **`Copy`**, **`Plain`**, **`Open`**, Pin, Save, and Archive.
@@ -130,6 +132,7 @@ stash-desktop/
 │  │  │  └─ PanelStackBar.tsx     # Paste Stack queue bar
 │  │  ├─ LibraryApp.tsx           # Library state & orchestration
 │  │  ├─ QuickPanel.tsx           # Quick Panel state & keyboard navigation
+│  │  ├─ CommandPalette.tsx       # Ctrl/Cmd+K quick switcher for views, tags, clips & actions
 │  │  ├─ DetailSheet.tsx          # Tabbed clip details (Organize / Transform / Info & Safety)
 │  │  ├─ ClipPreview.tsx          # Rich renderer per clip kind + Open/Reveal file actions
 │  │  ├─ SmartClipCardPreview.tsx # Interactive previews for 14 smart clip sub-types
@@ -173,6 +176,7 @@ stash-desktop/
       ├─ watcher.rs               # Clipboard polling, dedupe, URL normalization, OCR/enrich triggers
       ├─ ocr.rs                   # Native Windows Media OCR / macOS Vision / Tesseract fallback
       ├─ metadata.rs              # Link enrichment fetchers + cached-regex OG/HTML parser
+      ├─ backup.rs                # Single-file Argon2id + AES-256-GCM .stash backup & restore
       ├─ vault.rs                 # Argon2id + AES-256-GCM crypto, split meta/full payloads
       ├─ db.rs                    # SQLite WAL schema, migrations, FTS5, json_each tag queries
       ├─ platform.rs              # Kind/sensitive detection, URL hash normalization, auto-tags, paste
@@ -251,6 +255,8 @@ Stored in the OS app-data directory for `space.hariharen.stash`:
 | `Shift + Enter` | Paste as plain text |
 | `Ctrl/⌘ + Enter` | Copy without closing the panel |
 | `Tab` | Add selected clip to the Paste Stack |
+| `Ctrl/⌘ + K` | Open Command Palette (library) |
+| `Ctrl/⌘ + 1…9` | Instantly paste top 9 slots (Quick Panel) |
 | `Ctrl/⌘ + S` | Save to library (Quick Panel) / Save unsaved edits (Detail Sheet) |
 | `Ctrl/⌘ + P` | Pin / unpin in Quick Panel |
 | `Delete` / `Backspace` | Move to trash (with undo toast) |
@@ -261,6 +267,13 @@ In the library, click any card for the detail sheet, `Shift+click` or use checkb
 ---
 
 ## 🗺️ Roadmap
+
+**Shipped in v0.5.0**
+- **Encrypted `.stash` backup / restore** — single-file Argon2id + AES-256-GCM archive containing SQLite DB (`VACUUM INTO`), Vault table, and all images
+- **Command Palette (`Ctrl/⌘+K`)** for views, workspaces, tags, snippets, clips, and actions
+- **Quick Panel polish** — single-line scrollable filter strip, sticky action bar, `Ctrl/⌘+1…9` instant paste slots, single-row `PASTE AS`, platform-aware hints
+- **SQL-backed sidebar facet counts** (`get_clip_facets`) & **frontend code-splitting** (main chunk `578 kB` → `316 kB`)
+- **In-app GitHub Releases update checker** (silent startup toast + Settings → About button)
 
 **Shipped in v0.4.0**
 - **Smart Clips (14 sub-types)** with interactive previews (JWT, CLI + danger badges, `.env` secret masking, UUID v7, Cron, GPS, IP, timestamps, email, phone, regex, SemVer, JSON stats, safe Markdown)
@@ -282,10 +295,9 @@ In the library, click any card for the detail sheet, `Shift+click` or use checkb
 - Import/export (Stash JSON, bookmarks HTML, Pocket/Raindrop CSV, Markdown), snippets, paste stack, transforms, browser mock mode, unit tests
 
 **Next**
-- Command Palette (`Ctrl/⌘+K`) & saved/smart sidebar filters
-- Full SQL-backed sidebar facet counts (eliminate remaining `list_clips()` fetch)
-- Auto-updater (`tauri-plugin-updater`) wired to GitHub Releases
-- Frontend bundle code-splitting (lazy-load `VaultView`, `SettingsSheet`, `ImportExportSheet`, `highlight.js`)
+- Diff / compare two selected clips side-by-side
+- Saved / smart sidebar filters (e.g., `Code + #rust`, `Unsaved links`)
+- Full `tauri-plugin-updater` signed in-place auto-updater
 - Local semantic/image embeddings search
 
 ---

@@ -56,6 +56,9 @@ export function QuickPanel({
   embedded?: boolean;
   onClose?: () => void;
 }) {
+  const isMac =
+    typeof navigator !== "undefined" &&
+    /mac/i.test(navigator.platform || navigator.userAgent);
   // The panel window is created lazily on demand, so it is active on mount and
   // goes dormant only when hidden (while kept warm behind the main window).
   const [active, setActive] = useState(true);
@@ -506,6 +509,15 @@ export function QuickPanel({
         return;
       }
 
+      if (mod && /^[1-9]$/.test(ev.key)) {
+        const slot = Number(ev.key) - 1;
+        if (slot < resultsCount) {
+          ev.preventDefault();
+          if (filter === "snippets") void handlePasteSnippetAt(slot);
+          else void handlePasteClipAt(slot);
+        }
+        return;
+      }
       if (mod && ev.key.toLowerCase() === "s") {
         ev.preventDefault();
         if (selectedClip) {
@@ -562,6 +574,9 @@ export function QuickPanel({
     stackIds.length,
     resultsCount,
     selectedClip,
+    filter,
+    handlePasteClipAt,
+    handlePasteSnippetAt,
     handlePasteSelected,
     handleTrashSelected,
     addToStack,
@@ -716,7 +731,7 @@ export function QuickPanel({
 
           <div className="panel-footer">
             <span>
-              <Kbd>↑↓</Kbd> navigate
+              <Kbd>↑↓</Kbd> nav
             </span>
             <span>
               <Kbd>↵</Kbd> paste
@@ -728,10 +743,13 @@ export function QuickPanel({
               <Kbd>Tab</Kbd> queue
             </span>
             <span>
-              <Kbd>⌘S</Kbd> save
+              <Kbd>{isMac ? "⌘" : "Ctrl+"}1–9</Kbd> slot
             </span>
             <span>
-              <Kbd>⌘P</Kbd> pin
+              <Kbd>{isMac ? "⌘" : "Ctrl+"}S</Kbd> save
+            </span>
+            <span>
+              <Kbd>{isMac ? "⌘" : "Ctrl+"}P</Kbd> pin
             </span>
             <span>
               <Kbd>Esc</Kbd> close

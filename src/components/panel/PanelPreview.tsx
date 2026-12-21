@@ -13,7 +13,6 @@ import {
 import { mockGetClipboard, openUrl } from "../../lib/api";
 import { effectiveKind } from "../../lib/detect";
 import { formatDateTime, timeAgo } from "../../lib/format";
-import { prefersPlainText, smartPasteLabel } from "../../lib/smartPaste";
 import { expandSnippet } from "../../lib/snippet";
 import type { Transform } from "../../lib/transform";
 import type { Clip, ClipPatch, Snippet, TargetApp } from "../../lib/types";
@@ -24,7 +23,6 @@ export function PanelPreview({
   selectedSnippet,
   selectedClip,
   query,
-  targetApp,
   tagInput,
   transformId,
   transformOptions,
@@ -46,7 +44,7 @@ export function PanelPreview({
   selectedSnippet?: Snippet;
   selectedClip?: Clip;
   query: string;
-  targetApp: TargetApp | null;
+  targetApp?: TargetApp | null;
   tagInput: string;
   transformId: string;
   transformOptions: Transform[];
@@ -140,16 +138,15 @@ export function PanelPreview({
             >
               <Star size={15} />
             </button>
+            <button
+              type="button"
+              className="icon-btn danger-ghost"
+              title="Move to trash"
+              onClick={onTrashSelected}
+            >
+              <Trash2 size={15} />
+            </button>
           </div>
-
-          {targetApp?.app && (
-            <div className="smart-paste-banner">
-              {smartPasteLabel(targetApp) ?? `Pasting into ${targetApp.app}`}
-              {prefersPlainText(targetApp.app) && (
-                <span className="smart-badge">plain-first</span>
-              )}
-            </div>
-          )}
 
           {selectedClip.title && selectedClip.kind !== "link" && (
             <h2 className="preview-title">{selectedClip.title}</h2>
@@ -207,11 +204,13 @@ export function PanelPreview({
 
           {selectedClip.kind !== "image" && selectedClip.kind !== "files" && (
             <div className="transform-box">
-              <div className="row gap-6 wrap">
-                <Sparkles size={14} />
-                <span className="set-sec-ttl">Paste as</span>
+              <div className="transform-row">
+                <Sparkles size={13} className="mut" />
+                <span className="set-sec-ttl" style={{ whiteSpace: "nowrap" }}>
+                  Paste as
+                </span>
                 <select
-                  className="mini-select"
+                  className="mini-select transform-select"
                   value={transformId}
                   onChange={(e) => onTransformChange(e.target.value)}
                 >
@@ -221,13 +220,13 @@ export function PanelPreview({
                     </option>
                   ))}
                 </select>
-                <span className="sp" />
                 <button
                   type="button"
                   className="btn tiny"
                   onClick={onCopyTransformed}
+                  title="Copy transformed"
                 >
-                  <Copy size={12} /> Copy
+                  <Copy size={12} />
                 </button>
                 <button
                   type="button"
@@ -253,7 +252,7 @@ export function PanelPreview({
               className="btn pri"
               onClick={() => onPasteSelected()}
             >
-              <CornerDownLeft size={15} /> Paste
+              <CornerDownLeft size={14} /> Paste
             </button>
             <button
               type="button"
@@ -261,28 +260,29 @@ export function PanelPreview({
               onClick={() => onPasteSelected({ plain: true })}
               title="Paste as plain text"
             >
-              Paste plain
+              Plain
             </button>
             <button type="button" className="btn" onClick={onCopySelected}>
-              <Copy size={15} /> Copy
+              <Copy size={14} /> Copy
             </button>
             {effectiveKind(selectedClip) === "link" && (
               <button
                 type="button"
                 className="btn"
+                title="Open link"
                 onClick={() => void openUrl(selectedClip.text.trim())}
               >
-                <ArrowUpRight size={15} /> Open
+                <ArrowUpRight size={14} />
               </button>
             )}
             <span className="sp" />
             <button
               type="button"
               className="btn"
-              title="Add to paste stack"
+              title="Add to paste stack (Tab)"
               onClick={onAddToStack}
             >
-              <Layers size={15} />
+              <Layers size={14} />
             </button>
             <button
               type="button"
@@ -290,15 +290,7 @@ export function PanelPreview({
               title="Move to Vault (encrypted)"
               onClick={() => onMoveToVault(selectedClip)}
             >
-              <Lock size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn danger"
-              title="Move to trash"
-              onClick={onTrashSelected}
-            >
-              <Trash2 size={15} />
+              <Lock size={14} />
             </button>
           </div>
         </div>

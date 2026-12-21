@@ -27,6 +27,7 @@ import { formatBytes, formatHotkey } from "../lib/format";
 import {
   ACCENT_PALETTE,
   DEFAULT_SETTINGS,
+  type BackupFileEntry,
   type Clip,
   type DomainTagRule,
   type KeywordTagRule,
@@ -176,6 +177,67 @@ export function SettingsSheet({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateErr, setUpdateErr] = useState<string | null>(null);
+  const [backupPass, setBackupPass] = useState("");
+  const [restorePath, setRestorePath] = useState("");
+  const [restorePass, setRestorePass] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [backupFiles, setBackupFiles] = useState<BackupFileEntry[]>([]);
+
+  const refreshBackupFiles = () => {
+    void api
+      .listBackupFiles()
+      .then((list) => {
+        setBackupFiles(list);
+        if (!restorePath && list.length > 0) setRestorePath(list[0].path);
+      })
+      .catch(() => setBackupFiles([]));
+  };
+
+  const handleCreateBackup = async () => {
+    if (backupPass.length < 4) {
+      setBackupMsg("Error: Passphrase must be at least 4 characters.");
+      return;
+    }
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      const res = await api.createEncryptedBackup(backupPass);
+      setBackupPass("");
+      setBackupMsg(
+        `Saved ${res.fileName} (${formatBytes(res.sizeBytes)}, ${res.blobCount} images) to Downloads.`,
+      );
+      onToast(`Backup saved: ${res.fileName}`);
+      refreshBackupFiles();
+    } catch (e) {
+      setBackupMsg(`Error: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestoreBackup = async () => {
+    if (!restorePath.trim()) {
+      setBackupMsg("Error: Enter or pick a .stash backup file path.");
+      return;
+    }
+    if (restorePass.length < 4) {
+      setBackupMsg("Error: Enter the backup passphrase.");
+      return;
+    }
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      const blobs = await api.restoreEncryptedBackup(restorePath.trim(), restorePass);
+      setRestorePass("");
+      setBackupMsg(`Restored database and ${blobs} image${blobs === 1 ? "" : "s"}.`);
+      onToast("Encrypted backup restored");
+    } catch (e) {
+      setBackupMsg(`Error: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -225,6 +287,7 @@ export function SettingsSheet({
       .ocrEngine()
       .then(setOcrEngine)
       .catch(() => setOcrEngine(null));
+    refreshBackupFiles();
   }, [open]);
 
   const parseRuleLines = (text: string) =>
@@ -913,6 +976,91 @@ export function SettingsSheet({
                   Saved and pinned items are never removed by Clear history. Data stays on
                   this device in SQLite — no account, no cloud required.
                 </p>
+              </section>
+
+              <section className="set-sec">
+                <div className="set-sec-ttl">
+                  <Lock size={13} /> Encrypted backup (.stash)
+                </div>
+                <p className="mut small" style={{ marginTop: 0 }}>
+                  Exports a single Argon2id + AES-256-GCM encrypted archive containing
+                  your SQLite database, Vault table, and all images. Saved to Downloads.
+                </p>
+                <div className="row gap-8 wrap" style={{ marginBottom: 10 }}>
+                  <input
+                    type="password"
+                    className="field-input"
+                    style={{ flex: 1, minWidth: 180 }}
+                    placeholder="Backup passphrase (min 4 chars)"
+                    value={backupPass}
+                    onChange={(e) => setBackupPass(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn pri"
+                    disabled={backupBusy}
+                    onClick={() => void handleCreateBackup()}
+                  >
+                    <Lock size={14} /> {backupBusy ? "Working…" : "Create backup"}
+                  </button>
+                </div>
+
+                {backupFiles.length > 0 && (
+                  <div className="row gap-6 wrap" style={{ marginBottom: 8 }}>
+                    <span className="mut small">In Downloads:</span>
+                    {backupFiles.slice(0, 4).map((f) => (
+                      <button
+                        key={f.path}
+                        type="button"
+                        className={`chip${restorePath === f.path ? " on" : ""}`}
+                        onClick={() => setRestorePath(f.path)}
+                        title={f.path}
+                      >
+                        {f.fileName} ({formatBytes(f.sizeBytes)})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="row gap-8 wrap">
+                  <input
+                    type="text"
+                    className="field-input"
+                    style={{ flex: 2, minWidth: 200 }}
+                    placeholder="Path to .stash backup file"
+                    value={restorePath}
+                    onChange={(e) => setRestorePath(e.target.value)}
+                  />
+                  <input
+                    type="password"
+                    className="field-input"
+                    style={{ flex: 1, minWidth: 150 }}
+                    placeholder="Passphrase"
+                    value={restorePass}
+                    onChange={(e) => setRestorePass(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={backupBusy}
+                    onClick={() => void handleRestoreBackup()}
+                  >
+                    <RotateCcw size={14} /> Restore
+                  </button>
+                </div>
+                {backupMsg && (
+                  <p
+                    className="small"
+                    style={{
+                      marginTop: 8,
+                      marginBottom: 0,
+                      color: backupMsg.startsWith("Error:") ? "var(--err)" : "var(--ok, #2b8a3e)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {backupMsg}
+                  </p>
+                )}
               </section>
 
               <section className="set-sec">

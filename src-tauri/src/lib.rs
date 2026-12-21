@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod db;
 mod metadata;
@@ -378,6 +379,9 @@ pub fn run() {
             commands::meta::open_file_path,
             commands::meta::reveal_file_path,
             commands::meta::check_for_updates,
+            commands::meta::create_encrypted_backup,
+            commands::meta::restore_encrypted_backup,
+            commands::meta::list_backup_files,
             commands::meta::list_snippets,
             commands::meta::save_snippet,
             commands::meta::delete_snippet,

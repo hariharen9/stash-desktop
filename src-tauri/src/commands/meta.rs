@@ -235,3 +235,57 @@ pub fn check_for_updates() -> Result<crate::models::UpdateInfo, String> {
         published_at,
     })
 }
+
+#[tauri::command]
+pub fn create_encrypted_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    passphrase: String,
+) -> Result<crate::backup::BackupSummary, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| e.to_string())?;
+    let dest = crate::backup::default_backup_path(&dir);
+    let conn = state.db.lock().unwrap();
+    crate::backup::create_backup(&conn, &state.blobs_dir, &dest, &passphrase)
+}
+
+#[tauri::command]
+pub fn restore_encrypted_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    passphrase: String,
+) -> Result<usize, String> {
+    let archive_path = std::path::Path::new(&path);
+    let (new_conn, restored_blobs) = {
+        let mut conn = state.db.lock().unwrap();
+        let (new_conn, blob_count) = crate::backup::restore_backup(
+            archive_path,
+            &state.data_dir,
+            &state.blobs_dir,
+            &passphrase,
+        )?;
+        *conn = new_conn;
+        // Return a placeholder count cleanly by not moving twice
+        ((), blob_count)
+    };
+    let _ = new_conn;
+    // Lock vault session after replacing DB so stale keys are wiped
+    state.vault.lock().unwrap().clear();
+    emit_meta_changed(&app);
+    emit_changed(&app);
+    Ok(restored_blobs)
+}
+
+#[tauri::command]
+pub fn list_backup_files(app: AppHandle) -> Result<Vec<crate::backup::BackupFileEntry>, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| e.to_string())?;
+    Ok(crate::backup::list_backups_in_dir(&dir))
+}

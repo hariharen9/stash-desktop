@@ -153,6 +153,21 @@ export interface UpdateInfo {
   publishedAt?: string | null;
 }
 
+export interface BackupSummary {
+  path: string;
+  fileName: string;
+  sizeBytes: number;
+  fileCount: number;
+  blobCount: number;
+}
+
+export interface BackupFileEntry {
+  path: string;
+  fileName: string;
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
 export interface VaultStatus {
   exists: boolean;
   unlocked: boolean;

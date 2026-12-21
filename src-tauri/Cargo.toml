@@ -1,6 +1,6 @@
 [package]
 name = "stash-desktop"
-version = "0.4.1"
+version = "0.5.0"
 description = "The clipboard that understands everything"
 authors = ["Stash"]
 edition = "2021"
