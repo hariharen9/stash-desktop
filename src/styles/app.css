@@ -4806,15 +4806,6 @@ button.tag-pill:hover {
   background: color-mix(in srgb, var(--ac) 14%, var(--card-2));
 }
 
-.clip-card[draggable="true"] {
-  cursor: grab;
-}
-.clip-card.dragging {
-  opacity: 0.65;
-  transform: scale(0.985);
-  cursor: grabbing;
-}
-
 /* ------------------------------------------------------------------ */
 /* Collapsible OCR toggle on compact image cards                      */
 /* ------------------------------------------------------------------ */

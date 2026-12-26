@@ -593,16 +593,35 @@ export function extractEmailsFromText(t: string): string[] {
   return [...new Set(t.match(EMAIL_EXTRACT_RE) ?? [])];
 }
 
+const MAX_SMART_CLIP_CHARS = 64 * 1024;
+const smartCache = new Map<string, SmartClipAnalysis | null>();
+
 /**
  * Analyze a clip and return its rich smart sub-type (if detected).
  * Runs purely client-side with zero DB migration needed.
+ * Results are cached in a bounded Map so cards & previews don't re-parse.
  */
 export function analyzeSmartClip(clip: Pick<Clip, "kind" | "text" | "sensitive">): SmartClipAnalysis | null {
   if (clip.sensitive) return null;
   if (clip.kind === "image" || clip.kind === "files" || clip.kind === "color" || clip.kind === "table" || clip.kind === "link") {
     return null;
   }
-  const t = clip.text.trim();
+  const text = clip.text;
+  if (!text || text.length > MAX_SMART_CLIP_CHARS) return null;
+  const cacheKey = `${clip.kind}\u0000${text.length}\u0000${text.slice(0, 48)}\u0000${text.slice(-24)}`;
+  const cached = smartCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const res = analyzeSmartClipUncached(text);
+  if (smartCache.size > 400) {
+    const first = smartCache.keys().next().value;
+    if (first !== undefined) smartCache.delete(first);
+  }
+  smartCache.set(cacheKey, res);
+  return res;
+}
+
+function analyzeSmartClipUncached(raw: string): SmartClipAnalysis | null {
+  const t = raw.trim();
   if (!t) return null;
 
   // High-specificity single-token formats first.

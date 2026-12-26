@@ -193,7 +193,6 @@ export const ClipCard = memo(function ClipCard({
   }, [kind, clip.text]);
 
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
 
   const copyColorValue = (label: string, val: string) => {
@@ -202,38 +201,9 @@ export const ClipCard = memo(function ClipCard({
     window.setTimeout(() => setCopiedColor((c) => (c === label ? null : c)), 1200);
   };
 
-  const handleDragStart = (e: React.DragEvent<HTMLElement>) => {
-    setDragging(true);
-    const dt = e.dataTransfer;
-    dt.effectAllowed = "copy";
-    if (kind === "files" && clip.files?.length) {
-      const uris = clip.files
-        .map((p) => (p.startsWith("file://") ? p : `file:///${p.replace(/\\/g, "/").replace(/^\/+/, "")}`))
-        .join("\n");
-      dt.setData("text/uri-list", uris);
-      dt.setData("text/plain", clip.files.join("\n"));
-    } else if (kind === "link") {
-      const url = clip.text.trim();
-      dt.setData("text/uri-list", url);
-      dt.setData("text/plain", url);
-    } else if (kind === "image") {
-      if (clip.thumbData) {
-        const name = (clip.title || "stash-image").replace(/[^a-z0-9._-]+/gi, "-") + ".png";
-        dt.setData("DownloadURL", `image/png:${name}:${clip.thumbData}`);
-      }
-      if (clip.ocrText) dt.setData("text/plain", clip.ocrText);
-    } else {
-      dt.setData("text/plain", clip.text);
-      if (clip.html) dt.setData("text/html", clip.html);
-    }
-  };
-
   return (
     <article
-      draggable
-      onDragStart={handleDragStart}
-      onDragEnd={() => setDragging(false)}
-      className={`card clip-card ${bentoClasses}${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}${selected ? " selected" : ""}${dragging ? " dragging" : ""}`}
+      className={`card clip-card ${bentoClasses}${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}${selected ? " selected" : ""}`}
       tabIndex={0}
       onClick={(e) => {
         if ((e.shiftKey || selectionMode) && onToggleSelect) {
@@ -392,6 +362,7 @@ export const ClipCard = memo(function ClipCard({
             clip={clip}
             query={query}
             compact
+            smart={smart}
             ocrOpen={kind === "image" ? ocrOpen : undefined}
             onToggleCheckbox={(idx) => onToggleCheckbox(clip, idx)}
           />

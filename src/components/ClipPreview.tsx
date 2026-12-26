@@ -26,7 +26,7 @@ import {
 } from "../lib/detect";
 import { colorToHex } from "../lib/format";
 import { splitHighlight } from "../lib/search";
-import { analyzeSmartClip } from "../lib/smartClip";
+import { analyzeSmartClip, type SmartClipAnalysis } from "../lib/smartClip";
 import type { Clip } from "../lib/types";
 import { LinkKindIcon } from "./icons";
 import { SmartClipCardPreview } from "./SmartClipCardPreview";
@@ -222,12 +222,14 @@ export function ClipPreview({
   query = "",
   compact = false,
   ocrOpen: controlledOcrOpen,
+  smart: precomputedSmart,
   onToggleCheckbox,
 }: {
   clip: Clip;
   query?: string;
   compact?: boolean;
   ocrOpen?: boolean;
+  smart?: SmartClipAnalysis | null;
   onToggleCheckbox?: (lineIndex: number) => void;
 }) {
   const kind = effectiveKind(clip);
@@ -241,8 +243,8 @@ export function ClipPreview({
   const [setImgNode, imgInView] = useInView<HTMLDivElement>();
 
   const smart = useMemo(
-    () => analyzeSmartClip(clip),
-    [clip.kind, clip.text, clip.sensitive],
+    () => (precomputedSmart !== undefined ? precomputedSmart : analyzeSmartClip(clip)),
+    [precomputedSmart, clip.id, clip.kind, clip.text, clip.sensitive],
   );
 
   const displayedCodeText = useMemo(() => {

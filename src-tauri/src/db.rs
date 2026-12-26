@@ -123,6 +123,9 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
         r#"
         PRAGMA journal_mode = WAL;
         PRAGMA synchronous = NORMAL;
+        PRAGMA cache_size = -16000;
+        PRAGMA mmap_size = 67108864;
+        PRAGMA temp_store = MEMORY;
         CREATE TABLE IF NOT EXISTS clips (
             id TEXT PRIMARY KEY,
             kind TEXT NOT NULL DEFAULT 'text',
@@ -163,6 +166,10 @@ pub fn open_db(path: &Path) -> Result<Connection, String> {
         CREATE INDEX IF NOT EXISTS idx_clips_hash ON clips(content_hash);
         CREATE INDEX IF NOT EXISTS idx_clips_created ON clips(created_at);
         CREATE INDEX IF NOT EXISTS idx_clips_last_used ON clips(last_used_at);
+        CREATE INDEX IF NOT EXISTS idx_clips_list ON clips(trashed_at, archived, pinned DESC, last_used_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_clips_kind ON clips(kind);
+        CREATE INDEX IF NOT EXISTS idx_clips_workspace ON clips(workspace_id);
+        CREATE INDEX IF NOT EXISTS idx_clips_source_app ON clips(source_app);
         CREATE TABLE IF NOT EXISTS snippets (
             id TEXT PRIMARY KEY,
             title TEXT NOT NULL,

@@ -38,7 +38,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
-    let encoder = image::codecs::png::PngEncoder::new(&mut buf);
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        &mut buf,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    );
     encoder
         .write_image(
             img.as_raw(),

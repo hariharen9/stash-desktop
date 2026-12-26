@@ -9,7 +9,6 @@ import {
   type FormEvent,
 } from "react";
 import {
-  ArrowUp,
   FolderKanban,
   Pin,
   Plus,
@@ -46,6 +45,7 @@ import { useClipFacets, useClipPage, useStashData, useStashSettings, useToast } 
 import { useVault } from "../hooks/useVault";
 import { CommandPalette } from "./CommandPalette";
 import { HelpSheet } from "./HelpSheet";
+import { BackToTop } from "./library/BackToTop";
 import { BulkActionBar } from "./library/BulkActionBar";
 import { ClipCard } from "./library/ClipCard";
 import { SourceIcon } from "./icons";
@@ -113,7 +113,6 @@ export function LibraryApp() {
   const [sort, setSort] = useState<SortMode>("recent");
   const [layout, setLayout] = useState<"cards" | "table">("cards");
   const contentRef = useRef<HTMLElement>(null);
-  const [showBackToTop, setShowBackToTop] = useState(false);
   const [groupByType, setGroupByType] = useState<boolean>(() => {
     try {
       return localStorage.getItem("stash:groupByType") === "1";
@@ -200,7 +199,7 @@ export function LibraryApp() {
       query,
       sort,
     },
-    subSource ? 500 : 200,
+    subSource ? 120 : 60,
     specialView === null,
   );
 
@@ -652,6 +651,10 @@ export function LibraryApp() {
     [restoreClip, trashClip],
   );
 
+  const handleCopyClip = useCallback((c: Clip) => {
+    void copyClip(c);
+  }, [copyClip]);
+
   const handleOpenUrl = useCallback((clip: Clip) => {
     if (isUrl(clip.text.trim())) {
       void openUrl(normalizeUrl(clip.text.trim()));
@@ -842,14 +845,7 @@ export function LibraryApp() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        <main
-          ref={contentRef}
-          className="lib-content"
-          onScroll={(e) => {
-            const top = e.currentTarget.scrollTop;
-            setShowBackToTop((prev) => (top > 320) !== prev ? top > 320 : prev);
-          }}
-        >
+        <main ref={contentRef} className="lib-content">
           {specialView === "snippets" ? (
             <SnippetsView snippets={snippets} onToast={showToast} />
           ) : specialView === "vault" ? (
@@ -1043,7 +1039,7 @@ export function LibraryApp() {
                             selectionMode={selectedIds.size > 0}
                             onToggleSelect={toggleSelect}
                             onOpen={openDetail}
-                            onCopy={(c) => void copyClip(c)}
+                            onCopy={handleCopyClip}
                             onPin={handlePinClip}
                             onSave={handleSaveClip}
                             onTrash={handleTrashClip}
@@ -1075,18 +1071,7 @@ export function LibraryApp() {
             </>
           )}
         </main>
-        <button
-          type="button"
-          className={`back-to-top${showBackToTop ? " show" : ""}`}
-          onClick={() =>
-            contentRef.current?.scrollTo({ top: 0, behavior: "smooth" })
-          }
-          title="Back to top"
-          aria-label="Back to top"
-          tabIndex={showBackToTop ? 0 : -1}
-        >
-          <ArrowUp size={17} strokeWidth={2.5} />
-        </button>
+        <BackToTop scrollRef={contentRef} />
       </div>
 
       {detailClip && (
