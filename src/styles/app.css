@@ -531,11 +531,11 @@ button.tag-pill:hover {
 
 .panel-chips {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0 12px 9px;
+  padding: 0 12px 10px;
   flex: none;
 }
 .panel-chips::-webkit-scrollbar {
@@ -544,27 +544,40 @@ button.tag-pill:hover {
 .panel-chips .chip {
   flex-shrink: 0;
   white-space: nowrap;
-  font-size: 11px;
-  padding: 3px 9px;
-  border-width: 2px;
-  box-shadow: 1.5px 1.5px 0 var(--sh-col);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-width: 1.5px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mut);
+  box-shadow: none;
+}
+.panel-chips .chip:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+.panel-chips .chip.on {
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--bd-pill);
 }
 
 .panel-body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
-  border-top: 3px solid var(--bd);
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+  border-top: 1.5px solid var(--bd-soft);
 }
 
 .panel-list {
   overflow-y: auto;
-  border-right: 3px solid var(--bd);
-  padding: 7px;
+  border-right: 1.5px solid var(--bd-soft);
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-height: 0;
 }
 .panel-loading {
@@ -573,24 +586,37 @@ button.tag-pill:hover {
 .panel-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   text-align: left;
   width: 100%;
-  padding: 7px 8px;
-  border: 2.5px solid transparent;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 9px;
   background: transparent;
   color: inherit;
   cursor: pointer;
   flex: none;
+  transition: background 0.1s ease, border-color 0.1s ease;
 }
 .panel-row:hover {
-  background: color-mix(in srgb, var(--card) 70%, transparent);
+  background: color-mix(in srgb, var(--card) 65%, transparent);
 }
 .panel-row.active {
   background: var(--card);
-  border-color: var(--bd);
-  box-shadow: 3px 3px 0 var(--sh-col);
+  border-left-color: var(--ac);
+}
+.panel-tools-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--bd-soft);
+}
+.preview-actions .btn.on {
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--bd-pill);
 }
 .panel-row.pinned .panel-row-title::before {
   content: "📌 ";
@@ -4733,4 +4759,119 @@ button.tag-pill:hover {
   text-align: center;
   font-size: 13px;
   color: var(--mut);
+}
+
+/* ------------------------------------------------------------------ */
+/* Smart Clip one-click actions & card drag feedback                  */
+/* ------------------------------------------------------------------ */
+.sc-json-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e9ecef;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.sc-json-btn:hover {
+  background: var(--ac);
+  color: #161616;
+  border-color: var(--ac);
+}
+
+.color-copy-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--bd-soft);
+  background: var(--card-2);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+.color-copy-chip span {
+  color: var(--mut);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.color-copy-chip:hover {
+  border-color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 14%, var(--card-2));
+}
+
+.clip-card[draggable="true"] {
+  cursor: grab;
+}
+.clip-card.dragging {
+  opacity: 0.65;
+  transform: scale(0.985);
+  cursor: grabbing;
+}
+
+/* ------------------------------------------------------------------ */
+/* Collapsible OCR toggle on compact image cards                      */
+/* ------------------------------------------------------------------ */
+.ocr-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px 8px;
+}
+.ocr-toggle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ocr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid var(--bd);
+  border-radius: 7px;
+  padding: 2px 7px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ocr-toggle:hover,
+.ocr-toggle.on {
+  border-color: var(--ac);
+}
+.ocr-copy-btn {
+  border: 1.5px solid var(--bd-soft);
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ocr-copy-btn:hover {
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--ac);
+}
+
+.ocr-meta-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ds-transform-out.is-err,
+.transform-preview.is-err {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 45%, var(--bd));
+  background: color-mix(in srgb, var(--err) 8%, var(--card-2));
 }

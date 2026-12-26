@@ -13,11 +13,8 @@ import {
 import { timeAgo } from "../../lib/format";
 import { splitHighlight } from "../../lib/search";
 import { snippetPreview } from "../../lib/snippet";
-import { parseClipSource } from "../../lib/sources";
 import type { Clip, Snippet } from "../../lib/types";
-import { SourceIcon } from "../icons";
 import { LazyClipImage } from "../LazyClipImage";
-import { KindBadge } from "../ui";
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   const parts = splitHighlight(text, query);
@@ -153,7 +150,6 @@ export const ClipRow = memo(function ClipRow({
   onSelect: (index: number) => void;
   onPaste: (index: number) => void;
 }) {
-  const parsedSource = parseClipSource(clip.sourceApp, clip.sourceWindow);
   return (
     <button
       type="button"
@@ -163,31 +159,14 @@ export const ClipRow = memo(function ClipRow({
     >
       <div className="panel-row-top">
         {index < 9 && <span className="slot-kbd">{index + 1}</span>}
-        <KindBadge clip={clip} />
         <span className="panel-row-title">
           <Highlighted text={clipTitle(clip)} query={query} />
         </span>
+        {clip.pinned && <Pin size={11} className="meta-ic" />}
+        {clip.saved && <Star size={11} className="meta-ic" />}
         <span className="panel-row-time">{timeAgo(clip.lastUsedAt)}</span>
       </div>
       <ClipRowPreview clip={clip} query={query} />
-      <div className="panel-row-meta">
-        {parsedSource && (
-          <span className="meta-chip" title={parsedSource.tooltip}>
-            <SourceIcon category={parsedSource.category} size={11} />{" "}
-            {parsedSource.chipLabel}
-          </span>
-        )}
-        {clip.tags.slice(0, 3).map((t) => (
-          <span key={t} className="meta-tag">
-            #{t}
-          </span>
-        ))}
-        {clip.tags.length > 3 && <span className="muted">+{clip.tags.length - 3}</span>}
-        <span className="sp" />
-        {clip.pinned && <Pin size={12} className="meta-ic" />}
-        {clip.saved && <Star size={12} className="meta-ic" />}
-        {clip.useCount > 1 && <span className="muted mono">×{clip.useCount}</span>}
-      </div>
     </button>
   );
 });

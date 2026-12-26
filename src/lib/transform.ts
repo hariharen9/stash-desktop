@@ -16,10 +16,18 @@ function toBase64(text: string): string {
 }
 
 function fromBase64(text: string): string {
-  const bin = atob(text.trim());
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  const cleaned = text.trim();
+  if (!cleaned) {
+    throw new Error("Nothing to decode — clip is empty.");
+  }
+  try {
+    const bin = atob(cleaned);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    throw new Error("This clip isn't valid Base64 text. Try “Base64 encode” instead.");
+  }
 }
 
 const TRACKING_PARAMS = [
@@ -136,13 +144,25 @@ export const TRANSFORMS: Transform[] = [
     id: "json-pretty",
     label: "JSON pretty-print",
     group: "Data",
-    run: (t) => JSON.stringify(JSON.parse(t), null, 2),
+    run: (t) => {
+      try {
+        return JSON.stringify(JSON.parse(t), null, 2);
+      } catch {
+        throw new Error("This clip isn't valid JSON — check for missing quotes, commas, or brackets.");
+      }
+    },
   },
   {
     id: "json-minify",
     label: "JSON minify",
     group: "Data",
-    run: (t) => JSON.stringify(JSON.parse(t)),
+    run: (t) => {
+      try {
+        return JSON.stringify(JSON.parse(t));
+      } catch {
+        throw new Error("This clip isn't valid JSON — check for missing quotes, commas, or brackets.");
+      }
+    },
   },
   {
     id: "tsv-csv",
@@ -181,7 +201,13 @@ export const TRANSFORMS: Transform[] = [
     id: "url-decode",
     label: "URL decode",
     group: "Links",
-    run: (t) => decodeURIComponent(t),
+    run: (t) => {
+      try {
+        return decodeURIComponent(t);
+      } catch {
+        throw new Error("This text contains an invalid URL-encoded sequence (like a stray “%”).");
+      }
+    },
   },
   {
     id: "strip-tracking",

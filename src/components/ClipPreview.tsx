@@ -221,34 +221,59 @@ export function ClipPreview({
   clip,
   query = "",
   compact = false,
+  ocrOpen: controlledOcrOpen,
   onToggleCheckbox,
 }: {
   clip: Clip;
   query?: string;
   compact?: boolean;
+  ocrOpen?: boolean;
   onToggleCheckbox?: (lineIndex: number) => void;
 }) {
   const kind = effectiveKind(clip);
   const [revealed, setRevealed] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
+  const [ocrCopied, setOcrCopied] = useState(false);
   const [thumbSrc, setThumbSrc] = useState<string | null>(clip.thumbData ?? null);
   const [fullImage, setFullImage] = useState<string | null>(null);
+  const [jsonMode, setJsonMode] = useState<"raw" | "pretty" | "min">("raw");
+  const [jsonCopied, setJsonCopied] = useState(false);
   const [setImgNode, imgInView] = useInView<HTMLDivElement>();
-
-  const highlightedCode = useMemo(() => {
-    if (kind !== "code") return null;
-    const lang = detectLanguage(clip.text);
-    return { lang, html: highlightCodeToHtml(clip.text, lang, query) };
-  }, [kind, clip.text, query]);
 
   const smart = useMemo(
     () => analyzeSmartClip(clip),
     [clip.kind, clip.text, clip.sensitive],
   );
 
+  const displayedCodeText = useMemo(() => {
+    if (kind !== "code") return clip.text;
+    if (smart?.type === "json" && jsonMode !== "raw") {
+      try {
+        const parsed = JSON.parse(clip.text);
+        return jsonMode === "pretty"
+          ? JSON.stringify(parsed, null, 2)
+          : JSON.stringify(parsed);
+      } catch {
+        return clip.text;
+      }
+    }
+    return clip.text;
+  }, [kind, clip.text, smart?.type, jsonMode]);
+
+  const highlightedCode = useMemo(() => {
+    if (kind !== "code") return null;
+    const lang = detectLanguage(displayedCodeText);
+    return { lang, html: highlightCodeToHtml(displayedCodeText, lang, query) };
+  }, [kind, displayedCodeText, query]);
+
   useEffect(() => {
     setRevealed(false);
+    setOcrOpen(false);
+    setOcrCopied(false);
     setThumbSrc(clip.thumbData ?? null);
     setFullImage(null);
+    setJsonMode("raw");
+    setJsonCopied(false);
   }, [clip.id]);
 
   // Thumbnails are omitted from list payloads and fetched only when visible.
@@ -308,12 +333,75 @@ export function ClipPreview({
           <div className="image-placeholder">Loading image…</div>
         )}
         {clip.ocrText && (
-          <div className="ocr-caption">
-            <span className="ocr-label">OCR</span>
-            <span>
-              <Highlighted text={clip.ocrText} query={query} />
-            </span>
-          </div>
+          compact ? (
+            controlledOcrOpen !== undefined ? (
+              controlledOcrOpen && (
+                <div className="ocr-collapsible">
+                  <div className="ocr-caption">
+                    <span>
+                      <Highlighted text={clip.ocrText} query={query} />
+                    </span>
+                    <button
+                      type="button"
+                      className="ocr-copy-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void api.copyText(clip.ocrText ?? "");
+                        setOcrCopied(true);
+                        window.setTimeout(() => setOcrCopied(false), 1200);
+                      }}
+                    >
+                      {ocrCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="ocr-collapsible">
+                <div className="ocr-toggle-bar">
+                  <button
+                    type="button"
+                    className={`ocr-toggle${ocrOpen ? " on" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOcrOpen((v) => !v);
+                    }}
+                  >
+                    <span className="ocr-label">OCR</span>
+                    <span>{ocrOpen ? "Hide text" : "Show text"}</span>
+                  </button>
+                  {ocrOpen && (
+                    <button
+                      type="button"
+                      className="ocr-copy-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void api.copyText(clip.ocrText ?? "");
+                        setOcrCopied(true);
+                        window.setTimeout(() => setOcrCopied(false), 1200);
+                      }}
+                    >
+                      {ocrCopied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+                {ocrOpen && (
+                  <div className="ocr-caption">
+                    <span>
+                      <Highlighted text={clip.ocrText} query={query} />
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="ocr-caption">
+              <span className="ocr-label">OCR</span>
+              <span>
+                <Highlighted text={clip.ocrText} query={query} />
+              </span>
+            </div>
+          )
         )}
         {clip.sensitive && (
           <button
@@ -445,6 +533,35 @@ export function ClipPreview({
           <div className="row gap-6 wrap" style={{ marginBottom: 6 }}>
             {lang && <span className="lang-pill">{lang}</span>}
             {jsonStats && <span className="sc-json-meta mono">{jsonStats}</span>}
+            {smart?.type === "json" && (
+              <>
+                <span className="sp" />
+                <button
+                  type="button"
+                  className="sc-json-btn"
+                  title={jsonMode === "pretty" ? "Minify JSON" : "Prettify JSON"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setJsonMode((m) => (m === "pretty" ? "min" : "pretty"));
+                  }}
+                >
+                  {jsonMode === "pretty" ? "Minify" : "Prettify"}
+                </button>
+                <button
+                  type="button"
+                  className="sc-json-btn"
+                  title="Copy formatted JSON"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void api.copyText(displayedCodeText);
+                    setJsonCopied(true);
+                    window.setTimeout(() => setJsonCopied(false), 1300);
+                  }}
+                >
+                  {jsonCopied ? "Copied" : "Copy"}
+                </button>
+              </>
+            )}
           </div>
         )}
         <pre>

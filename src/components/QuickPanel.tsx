@@ -37,15 +37,9 @@ type PanelFilter = ViewFilter | "snippets";
 const PANEL_FILTERS: Array<{ id: PanelFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "saved", label: "Saved" },
-  { id: "pinned", label: "Pinned" },
   { id: "link", label: "Links" },
   { id: "image", label: "Images" },
   { id: "code", label: "Code" },
-  { id: "color", label: "Colors" },
-  { id: "text", label: "Text" },
-  { id: "table", label: "Tables" },
-  { id: "files", label: "Files" },
-  { id: "snoozed", label: "Snoozed" },
   { id: "snippets", label: "Snippets" },
 ];
 
@@ -740,22 +734,13 @@ export function QuickPanel({
               <Kbd>⇧↵</Kbd> plain
             </span>
             <span>
-              <Kbd>Tab</Kbd> queue
-            </span>
-            <span>
-              <Kbd>{isMac ? "⌘" : "Ctrl+"}1–9</Kbd> slot
-            </span>
-            <span>
-              <Kbd>{isMac ? "⌘" : "Ctrl+"}S</Kbd> save
-            </span>
-            <span>
-              <Kbd>{isMac ? "⌘" : "Ctrl+"}P</Kbd> pin
+              <Kbd>{isMac ? "⌘" : "Ctrl+"}1–9</Kbd> instant
             </span>
             <span>
               <Kbd>Esc</Kbd> close
             </span>
             <span className="sp" />
-            <span className="mut">Stash Desktop</span>
+            <span className="mut">Stash</span>
           </div>
         </>
       )}

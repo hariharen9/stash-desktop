@@ -268,7 +268,7 @@ impl Default for Settings {
             auto_tag_enabled: true,
             domain_tag_rules: Vec::new(),
             keyword_tag_rules: Vec::new(),
-            ocr_enabled: true,
+            ocr_enabled: false,
             capture_images: true,
             capture_files: true,
             capture_rich_formats: true,

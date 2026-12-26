@@ -1,4 +1,5 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
+import { api } from "../../lib/api";
 import {
   AlarmClock,
   ArrowUpRight,
@@ -191,9 +192,48 @@ export const ClipCard = memo(function ClipCard({
     };
   }, [kind, clip.text]);
 
+  const [copiedColor, setCopiedColor] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
+
+  const copyColorValue = (label: string, val: string) => {
+    void api.copyText(val);
+    setCopiedColor(label);
+    window.setTimeout(() => setCopiedColor((c) => (c === label ? null : c)), 1200);
+  };
+
+  const handleDragStart = (e: React.DragEvent<HTMLElement>) => {
+    setDragging(true);
+    const dt = e.dataTransfer;
+    dt.effectAllowed = "copy";
+    if (kind === "files" && clip.files?.length) {
+      const uris = clip.files
+        .map((p) => (p.startsWith("file://") ? p : `file:///${p.replace(/\\/g, "/").replace(/^\/+/, "")}`))
+        .join("\n");
+      dt.setData("text/uri-list", uris);
+      dt.setData("text/plain", clip.files.join("\n"));
+    } else if (kind === "link") {
+      const url = clip.text.trim();
+      dt.setData("text/uri-list", url);
+      dt.setData("text/plain", url);
+    } else if (kind === "image") {
+      if (clip.thumbData) {
+        const name = (clip.title || "stash-image").replace(/[^a-z0-9._-]+/gi, "-") + ".png";
+        dt.setData("DownloadURL", `image/png:${name}:${clip.thumbData}`);
+      }
+      if (clip.ocrText) dt.setData("text/plain", clip.ocrText);
+    } else {
+      dt.setData("text/plain", clip.text);
+      if (clip.html) dt.setData("text/html", clip.html);
+    }
+  };
+
   return (
     <article
-      className={`card clip-card ${bentoClasses}${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}${selected ? " selected" : ""}`}
+      draggable
+      onDragStart={handleDragStart}
+      onDragEnd={() => setDragging(false)}
+      className={`card clip-card ${bentoClasses}${clip.pinned ? " pinned" : ""}${clip.sensitive ? " sensitive" : ""}${selected ? " selected" : ""}${dragging ? " dragging" : ""}`}
       tabIndex={0}
       onClick={(e) => {
         if ((e.shiftKey || selectionMode) && onToggleSelect) {
@@ -306,11 +346,45 @@ export const ClipCard = memo(function ClipCard({
       <div className="clip-card-content">
         {colorInfo ? (
           <div className="bento-color-values">
+            <button
+              type="button"
+              className="color-copy-chip mono"
+              title="Copy HEX"
+              onClick={(e) => {
+                e.stopPropagation();
+                copyColorValue("hex", colorInfo.hex);
+              }}
+            >
+              <span>HEX</span>
+              <strong>{copiedColor === "hex" ? "Copied!" : colorInfo.hex}</strong>
+            </button>
             {colorInfo.rgb && (
-              <span className="mono mut small">{colorInfo.rgb}</span>
+              <button
+                type="button"
+                className="color-copy-chip mono"
+                title="Copy RGB"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  copyColorValue("rgb", colorInfo.rgb!);
+                }}
+              >
+                <span>RGB</span>
+                <strong>{copiedColor === "rgb" ? "Copied!" : colorInfo.rgb}</strong>
+              </button>
             )}
             {colorInfo.hsl && (
-              <span className="mono mut small">{colorInfo.hsl}</span>
+              <button
+                type="button"
+                className="color-copy-chip mono"
+                title="Copy HSL"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  copyColorValue("hsl", colorInfo.hsl!);
+                }}
+              >
+                <span>HSL</span>
+                <strong>{copiedColor === "hsl" ? "Copied!" : colorInfo.hsl}</strong>
+              </button>
             )}
           </div>
         ) : (
@@ -318,6 +392,7 @@ export const ClipCard = memo(function ClipCard({
             clip={clip}
             query={query}
             compact
+            ocrOpen={kind === "image" ? ocrOpen : undefined}
             onToggleCheckbox={(idx) => onToggleCheckbox(clip, idx)}
           />
         )}
@@ -350,6 +425,20 @@ export const ClipCard = memo(function ClipCard({
         {clip.tags.slice(0, colorInfo ? 3 : 5).map((t) => (
           <TagPill key={t} tag={t} onClick={() => onTagClick(t)} />
         ))}
+        {kind === "image" && clip.ocrText && (
+          <button
+            type="button"
+            className={`ocr-toggle ocr-meta-btn${ocrOpen ? " on" : ""}`}
+            title={ocrOpen ? "Hide extracted OCR text" : "Show extracted OCR text"}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOcrOpen((v) => !v);
+            }}
+          >
+            <span className="ocr-label">OCR</span>
+            <span>{ocrOpen ? "Hide" : "Text"}</span>
+          </button>
+        )}
         {clip.tags.length > (colorInfo ? 3 : 5) && (
           <span className="mut small">+{clip.tags.length - (colorInfo ? 3 : 5)}</span>
         )}

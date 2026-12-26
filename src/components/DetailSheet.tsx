@@ -777,8 +777,12 @@ export function DetailSheet({
                 </button>
               </div>
 
-              <pre className="ds-transform-out">
-                {transformed.slice(0, 2000) || "(empty result)"}
+              <pre
+                className={`ds-transform-out${transformed.startsWith("Error: ") ? " is-err" : ""}`}
+              >
+                {transformed.startsWith("Error: ")
+                  ? transformed.slice(7)
+                  : transformed.slice(0, 2000) || "(empty result)"}
               </pre>
 
               {hasRichFormats && (

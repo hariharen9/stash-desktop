@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
+  Check,
   Clock,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -10,9 +12,10 @@ import {
   MapPin,
   Network,
   Phone,
+  ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { openUrl } from "../lib/api";
+import { api, openUrl } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import type { SmartClipAnalysis } from "../lib/smartClip";
 
@@ -26,10 +29,18 @@ export function SmartClipCardPreview({
   rawText?: string;
 }) {
   const [revealSecrets, setRevealSecrets] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const copyQuick = (key: string, text: string) => {
+    void api.copyText(text);
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1400);
+  };
 
   switch (analysis.type) {
     case "jwt": {
       const { alg, sub, iss, exp, expired, payload } = analysis.data;
+      const prettyPayload = JSON.stringify(payload, null, 2);
       return (
         <div className="sc-box sc-jwt">
           <div className="row gap-6 wrap">
@@ -47,14 +58,27 @@ export function SmartClipCardPreview({
                 {expired ? "Expired" : "Valid"}
               </span>
             )}
-            {sub && <span className="mono small truncate">sub: {sub}</span>}
+            <span className="sp" />
+            <button
+              type="button"
+              className="sc-mini-btn"
+              title="Copy decoded JSON payload"
+              onClick={(e) => {
+                e.stopPropagation();
+                copyQuick("jwt", prettyPayload);
+              }}
+            >
+              {copiedKey === "jwt" ? <Check size={11} /> : <Copy size={11} />}
+              {copiedKey === "jwt" ? "Copied" : "Copy JSON"}
+            </button>
           </div>
+          {sub && <div className="mono small truncate">sub: {sub}</div>}
           {iss && <div className="mut small">iss: {iss}</div>}
           {exp !== undefined && (
             <div className="mut small">exp: {formatDateTime(exp * 1000)}</div>
           )}
           <pre className="sc-pre">
-            {JSON.stringify(payload, null, 2).slice(0, compact ? 220 : 1200)}
+            {prettyPayload.slice(0, compact ? 220 : 1200)}
           </pre>
         </div>
       );
@@ -94,17 +118,38 @@ export function SmartClipCardPreview({
             </span>
             <span className="sp" />
             {secretCount > 0 && (
-              <button
-                type="button"
-                className="sc-mini-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRevealSecrets((v) => !v);
-                }}
-              >
-                {revealSecrets ? <EyeOff size={11} /> : <Eye size={11} />}
-                {revealSecrets ? "Hide" : "Reveal"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="sc-mini-btn"
+                  title="Copy .env with secret values replaced by REDACTED"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const redacted = entries
+                      .map((en) => `${en.key}=${en.secret ? "REDACTED" : en.value}`)
+                      .join("\n");
+                    copyQuick("env-redacted", redacted);
+                  }}
+                >
+                  {copiedKey === "env-redacted" ? (
+                    <Check size={11} />
+                  ) : (
+                    <ShieldCheck size={11} />
+                  )}
+                  {copiedKey === "env-redacted" ? "Copied" : "Copy redacted"}
+                </button>
+                <button
+                  type="button"
+                  className="sc-mini-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRevealSecrets((v) => !v);
+                  }}
+                >
+                  {revealSecrets ? <EyeOff size={11} /> : <Eye size={11} />}
+                  {revealSecrets ? "Hide" : "Reveal"}
+                </button>
+              </>
             )}
           </div>
           <div className="sc-kv-list">

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowUpRight,
   Command,
@@ -6,6 +7,7 @@ import {
   Layers,
   Lock,
   Pin,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -63,6 +65,8 @@ export function PanelPreview({
   onMoveToVault: (clip: Clip) => void;
   onTrashSelected: () => void;
 }) {
+  const [showTools, setShowTools] = useState(false);
+
   return (
     <div className="panel-preview">
       {selectedSnippet ? (
@@ -167,81 +171,87 @@ export function PanelPreview({
             </div>
           )}
 
-          <div className="preview-tags">
-            {selectedClip.tags.map((t) => (
-              <TagPill key={t} tag={t} onRemove={() => onRemoveTag(t)} />
-            ))}
-            <input
-              className="tag-input"
-              placeholder="+ tag"
-              value={tagInput}
-              onChange={(e) => onTagInputChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  onAddTag();
-                }
-              }}
-            />
-          </div>
-
-          <div className="preview-meta">
-            {selectedClip.sourceApp && (
-              <span>
-                from <strong>{selectedClip.sourceApp}</strong>
-              </span>
-            )}
-            {selectedClip.sourceWindow && (
-              <span className="mut"> · {selectedClip.sourceWindow}</span>
-            )}
-            {selectedClip.imageWidth && selectedClip.imageHeight && (
-              <span className="mut">
-                {" "}
-                · {selectedClip.imageWidth}×{selectedClip.imageHeight}
-              </span>
-            )}
-          </div>
-
-          {selectedClip.kind !== "image" && selectedClip.kind !== "files" && (
-            <div className="transform-box">
-              <div className="transform-row">
-                <Sparkles size={13} className="mut" />
-                <span className="set-sec-ttl" style={{ whiteSpace: "nowrap" }}>
-                  Paste as
-                </span>
-                <select
-                  className="mini-select transform-select"
-                  value={transformId}
-                  onChange={(e) => onTransformChange(e.target.value)}
-                >
-                  {transformOptions.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.group} · {t.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="btn tiny"
-                  onClick={onCopyTransformed}
-                  title="Copy transformed"
-                >
-                  <Copy size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="btn tiny pri"
-                  onClick={onPasteTransformed}
-                >
-                  <CornerDownLeft size={12} /> Paste
-                </button>
+          {showTools && (
+            <div className="panel-tools-drawer">
+              <div className="preview-tags">
+                {selectedClip.tags.map((t) => (
+                  <TagPill key={t} tag={t} onRemove={() => onRemoveTag(t)} />
+                ))}
+                <input
+                  className="tag-input"
+                  placeholder="+ tag"
+                  value={tagInput}
+                  onChange={(e) => onTagInputChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onAddTag();
+                    }
+                  }}
+                />
               </div>
-              {transformedResult !== null && (
-                <pre className="transform-preview">
-                  {transformedResult.startsWith("Error: ")
-                    ? transformedResult
-                    : transformedResult.slice(0, 600)}
-                </pre>
+
+              <div className="preview-meta">
+                {selectedClip.sourceApp && (
+                  <span>
+                    from <strong>{selectedClip.sourceApp}</strong>
+                  </span>
+                )}
+                {selectedClip.sourceWindow && (
+                  <span className="mut"> · {selectedClip.sourceWindow}</span>
+                )}
+                {selectedClip.imageWidth && selectedClip.imageHeight && (
+                  <span className="mut">
+                    {" "}
+                    · {selectedClip.imageWidth}×{selectedClip.imageHeight}
+                  </span>
+                )}
+              </div>
+
+              {selectedClip.kind !== "image" && selectedClip.kind !== "files" && (
+                <div className="transform-box">
+                  <div className="transform-row">
+                    <Sparkles size={13} className="mut" />
+                    <span className="set-sec-ttl" style={{ whiteSpace: "nowrap" }}>
+                      Paste as
+                    </span>
+                    <select
+                      className="mini-select transform-select"
+                      value={transformId}
+                      onChange={(e) => onTransformChange(e.target.value)}
+                    >
+                      {transformOptions.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.group} · {t.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn tiny"
+                      onClick={onCopyTransformed}
+                      title="Copy transformed"
+                    >
+                      <Copy size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn tiny pri"
+                      onClick={onPasteTransformed}
+                    >
+                      <CornerDownLeft size={12} /> Paste
+                    </button>
+                  </div>
+                  {transformedResult !== null && (
+                    <pre
+                      className={`transform-preview${transformedResult.startsWith("Error: ") ? " is-err" : ""}`}
+                    >
+                      {transformedResult.startsWith("Error: ")
+                        ? transformedResult.slice(7)
+                        : transformedResult.slice(0, 600)}
+                    </pre>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -276,6 +286,14 @@ export function PanelPreview({
               </button>
             )}
             <span className="sp" />
+            <button
+              type="button"
+              className={`btn${showTools ? " on" : ""}`}
+              title="Tags & Paste as transforms"
+              onClick={() => setShowTools((v) => !v)}
+            >
+              <SlidersHorizontal size={14} />
+            </button>
             <button
               type="button"
               className="btn"

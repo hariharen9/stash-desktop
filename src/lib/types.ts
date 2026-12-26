@@ -264,7 +264,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoTagEnabled: true,
   domainTagRules: [],
   keywordTagRules: [],
-  ocrEnabled: true,
+  ocrEnabled: false,
   captureImages: true,
   captureFiles: true,
   captureRichFormats: true,
